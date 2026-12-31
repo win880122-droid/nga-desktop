@@ -1,4 +1,16 @@
-# NGA玩家社区 · 清爽护眼桌面客户端（macOS / Windows）
+# NGA 艾泽拉斯国家地理论坛三方客户端
+
+## 下载安装
+
+在 [GitHub Releases](https://github.com/win880122-droid/nga-desktop/releases/latest) 下载最新版本。本项目由第三方开发，与 NGA 官方无隶属关系。
+
+| 系统 | 推荐下载 | 使用方式 |
+| --- | --- | --- |
+| Windows 64 位 | `Windows-x64-Setup.exe` | 运行安装程序。免安装可选 `Portable.exe` |
+| macOS · Apple 芯片（M 系列） | `macOS-arm64.dmg` | 打开磁盘映像，将应用拖入“应用程序” |
+| macOS · Intel | `macOS-x64.dmg` | 打开磁盘映像，将应用拖入“应用程序” |
+
+文件名包含版本号，请按表中的后缀选择。当前版本没有开发者证书签名，macOS 也未公证，系统可能提示无法验证开发者。
 
 一款还原经典「护眼青灰」极简风格、基于 **Electron + React + TypeScript** 从零构建的跨平台 NGA 玩家社区桌面客户端，兼顾 **macOS (Apple Silicon arm64 / Intel x64)** 与 **Windows (x64)**。
 
@@ -64,11 +76,6 @@ npm run dist:mac:x64
 ```
 
 构建产物将生成在 `release/` 目录下（如 `NGA-Desktop-0.1.0-macOS-arm64.dmg`）。
-
-> **提示**：由于未进行 Apple 公证签名，首次打开拖入「应用程序」的客户端时如提示“已损坏”或无法验证开发者，可在终端执行一次以下命令解除隔离属性后正常打开：
-> ```bash
-> xattr -cr "/Applications/NGA玩家社区.app"
-> ```
 
 ### 方式二：通过 GitHub Actions 云端自动构建 macOS `.dmg`
 
