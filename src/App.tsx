@@ -509,7 +509,7 @@ export const App: React.FC = () => {
       )}
 
       <UserDrawer
-        key={auth.uid}
+        key={`user-drawer:${auth.uid}`}
         open={userDrawerOpen}
         onClose={() => setUserDrawerOpen(false)}
         auth={auth}
@@ -547,7 +547,7 @@ export const App: React.FC = () => {
       />
 
       <ComposerModal
-        key={auth.uid || 'guest'}
+        key={`composer:${auth.uid}`}
         context={composerCtx}
         onClose={() => setComposerCtx(null)}
         onSuccess={() => setRefreshSignal((s) => s + 1)}
