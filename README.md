@@ -14,6 +14,16 @@
 
 一款还原经典「护眼青灰」极简风格、基于 **Electron + React + TypeScript** 从零构建的跨平台 NGA 玩家社区桌面客户端，兼顾 **macOS (Apple Silicon arm64 / Intel x64)** 与 **Windows (x64)**。
 
+## 软件截图
+
+![护眼青灰主题下的魔兽世界版块导航](docs/screenshots/home.png)
+
+| 夜间深色主题 · 艾泽拉斯议事厅 | 菜单与设置 · 主题和字号 |
+| --- | --- |
+| ![主题列表](docs/screenshots/board.png) | ![设置面板](docs/screenshots/settings.png) |
+
+截图来自 macOS 客户端，主题列表中的用户昵称已匿名化。点击图片可查看原图。
+
 ## 主要功能
 
 - **经典清爽三段式界面**：
