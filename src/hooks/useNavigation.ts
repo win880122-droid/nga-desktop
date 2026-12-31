@@ -1,6 +1,14 @@
 import { useCallback, useMemo, useState } from 'react';
 import { PostUser } from '@shared/types';
 
+export interface BoardState {
+  page: number;
+  recommend: boolean;
+  searchKey: string;
+  orderByPostDate: boolean;
+  scrollTop: number;
+}
+
 export type RouteEntry =
   | { view: 'home' }
   | { view: 'history' }
@@ -16,6 +24,7 @@ export type RouteEntry =
       stid?: number;
       forumName: string;
       favorOnly?: boolean;
+      boardState?: BoardState;
       refreshToken?: number;
     }
   | {

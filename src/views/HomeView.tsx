@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { MoreHorizontal, RotateCw, Star } from 'lucide-react';
 import { ForumCategory, ForumItem } from '@shared/types';
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss';
@@ -75,7 +76,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               className={`pivot-tab ${activeTabId === tab.id ? 'active' : ''}`}
               onClick={() => setActiveTabId(tab.id)}
             >
-              {tab.name}
+              {plainDisplayText(tab.name)}
             </button>
           ))}
         </nav>
@@ -88,7 +89,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <section key={group.id} className="forum-group">
                 <div className="forum-group-header">
                   <span className="forum-group-dot" />
-                  <span className="forum-group-name">{group.name}</span>
+                  <span className="forum-group-name">{plainDisplayText(group.name)}</span>
                 </div>
 
                 {group.forums.length === 0 ? (
@@ -99,6 +100,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div className="forum-grid">
                     {group.forums.map((forum) => {
                       const key = String(forum.stid ?? forum.fid);
+                      const name = plainDisplayText(forum.name);
                       const isStarred = favIdSet.has(key);
                       return (
                         <div
@@ -106,7 +108,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           className="forum-tile"
                           role="button"
                           tabIndex={0}
-                          title={forum.info ? `${forum.name} · ${forum.info}` : forum.name}
+                          title={forum.info ? `${name} · ${plainDisplayText(forum.info)}` : name}
                           onClick={() => onSelectForum(forum)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') {
@@ -126,8 +128,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           >
                             <Star size={12} fill={isStarred ? 'currentColor' : 'none'} />
                           </button>
-                          <ForumIcon fid={forum.fid} stid={forum.stid} iconUrl={forum.iconUrl} name={forum.name} />
-                          <span className="forum-tile-name">{forum.name}</span>
+                          <ForumIcon fid={forum.fid} stid={forum.stid} iconUrl={forum.iconUrl} name={name} />
+                          <span className="forum-tile-name">{name}</span>
                         </div>
                       );
                     })}

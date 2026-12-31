@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { Bold, ChevronDown, EyeOff, Image, Link2, Quote, Smile, Strikethrough, X } from 'lucide-react';
 import { EMOTICON_GROUPS } from '@shared/emoticons';
+import { parseIpcError } from '@/utils/error';
 import { SubmitPostParams } from '@shared/types';
 
 export interface ComposerContext {
@@ -38,17 +40,34 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  useEffect(() => {
-    if (!context) return;
-    setSubject(context.initialSubject || '');
-    setContent(context.initialContent || '');
-    setAnonymous(false);
-    setShowEmoji(false);
-  }, [context]);
+  const drafts = useRef(new Map<string, { subject: string; content: string; anonymous: boolean }>());
+  const draftKey = context && JSON.stringify([
+    context.action, context.fid, context.stid, context.tid, context.pid, context.comment,
+  ]);
 
-  if (!context) return null;
+  useEffect(() => {
+    if (!context || !draftKey) return;
+    const draft = drafts.current.get(draftKey);
+    setSubject(draft?.subject ?? context.initialSubject ?? '');
+    setContent(draft?.content ?? context.initialContent ?? '');
+    setAnonymous(draft?.anonymous ?? false);
+    setShowEmoji(false);
+  }, [context, draftKey]);
+
+  if (!context || !draftKey) return null;
+
+  const closeEditor = () => {
+    if (submitting) return;
+    if (content !== (context.initialContent ?? '') || subject !== (context.initialSubject ?? '')) {
+      drafts.current.set(draftKey, { subject, content, anonymous });
+    } else {
+      drafts.current.delete(draftKey);
+    }
+    onClose();
+  };
 
   const insertSnippet = (before: string, after = '') => {
+    if (submitting) return;
     const el = textareaRef.current;
     if (!el) {
       setContent((prev) => `${prev}${before}${after}`);
@@ -68,6 +87,7 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!content.trim()) {
       onToast('请输入正文内容', true);
       return;
@@ -91,12 +111,14 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
         anonymous,
       };
       const res = await window.nga.submitPost(payload);
+      if (!res.ok) throw new Error(res.message || '未确认发布结果');
+      drafts.current.delete(draftKey);
       onToast(res.message || '发布成功');
       onClose();
       onSuccess();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('AUTH_REQUIRED') || msg.includes('登录')) {
+      const { code, message: msg } = parseIpcError(err);
+      if (code === 'AUTH_REQUIRED' || msg.includes('登录')) {
         onAuthRequired();
       } else {
         onToast(msg, true);
@@ -109,11 +131,11 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
   const activeGroup = EMOTICON_GROUPS.find((g) => g.id === emojiTab) || EMOTICON_GROUPS[0];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={closeEditor}>
       <div className="modal-card wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <span>{context.title}</span>
-          <button type="button" className="titlebar-btn" onClick={onClose} aria-label="关闭">
+          <span>{plainDisplayText(context.title)}</span>
+          <button type="button" className="titlebar-btn" onClick={closeEditor} aria-label="关闭">
             <X size={16} />
           </button>
         </div>
@@ -123,6 +145,7 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
               <input
                 className="input"
                 placeholder="标题"
+                disabled={submitting}
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
               />
@@ -214,6 +237,7 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
             )}
 
             <textarea
+              disabled={submitting}
               ref={textareaRef}
               className="textarea"
               rows={8}
@@ -223,15 +247,15 @@ export const ComposerModal: React.FC<ComposerModalProps> = ({
             />
 
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}>
-              <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+              <input type="checkbox" disabled={submitting} checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
               <EyeOff size={13} />
               <span>匿名发布（需版块支持且扣除铜币）</span>
             </label>
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn" onClick={onClose}>
-              取消
+            <button type="button" className="btn" disabled={submitting} onClick={closeEditor}>
+              暂存并关闭
             </button>
             <button type="submit" className="btn primary" disabled={submitting}>
               {submitting ? '提交中...' : '发送'}

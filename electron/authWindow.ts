@@ -7,11 +7,11 @@ let activeLoginWin: BrowserWindow | null = null;
 
 async function extractAuthFromSession(targetSession: Electron.Session, baseUrl: string): Promise<{ uid: string; cid: string } | null> {
   const candidates = [baseUrl, 'https://bbs.nga.cn', 'https://ngabbs.com', 'https://nga.178.com'];
-  let uid = '';
-  let cid = '';
 
   for (const url of candidates) {
     try {
+      let uid = '';
+      let cid = '';
       const cookies = await targetSession.cookies.get({ url });
       for (const c of cookies) {
         const val = c.value?.trim() || '';
@@ -26,15 +26,7 @@ async function extractAuthFromSession(targetSession: Electron.Session, baseUrl: 
     }
   }
 
-  const allCookies = await targetSession.cookies.get({});
-  for (const c of allCookies) {
-    const val = c.value?.trim() || '';
-    if (c.name === 'ngaPassportUid' && val && !/^guest/i.test(val)) {
-      uid = val;
-    }
-    if (c.name === 'ngaPassportCid' && val) cid = val;
-  }
-  return uid && cid && !/^guest/i.test(uid) ? { uid, cid } : null;
+  return null;
 }
 
 export function openLoginWindow(
@@ -71,7 +63,7 @@ export function openLoginWindow(
   const tryFinalize = async () => {
     if (completed || win.isDestroyed()) return;
     const creds = await extractAuthFromSession(loginSession, baseUrl);
-    if (!creds) return;
+    if (!creds || completed || win.isDestroyed()) return;
     completed = true;
     const initialAuth = appStore.setAuth({
       uid: creds.uid,
@@ -79,6 +71,7 @@ export function openLoginWindow(
       loggedIn: true,
     });
     const profile = await ngaClient.fetchUserProfile(creds.uid);
+    if (appStore.getAuth() !== initialAuth) return;
     const enriched = appStore.setAuth({
       ...initialAuth,
       ...profile,

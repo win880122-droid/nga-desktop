@@ -125,6 +125,8 @@ function extractOrderedEntries<T = Record<string, unknown>>(collection: unknown)
 }
 
 function extractErrorMessage(parsed: Record<string, unknown>): string | null {
+  if (typeof parsed.error === 'number' && parsed.error !== 0) return String(parsed.msg || parsed.error);
+  if (typeof parsed.error === 'string' && parsed.error !== '0' && parsed.error.trim()) return stripHtmlTags(parsed.error);
   if (Array.isArray(parsed.error) && parsed.error.length > 0) {
     const parts = parsed.error
       .filter((x): x is string | number => typeof x === 'string' || typeof x === 'number')
@@ -154,8 +156,53 @@ function isAuthErrorMessage(msg: string, status: number): boolean {
   return /未登录|请先登录|必须登录|访客不能|登录.*过期|需要.*登录|1:未登录|2048:/i.test(msg);
 }
 
+function checkRequestUrl(url: string): void {
+  const target = new URL(url);
+  if (!['https://bbs.nga.cn', 'https://ngabbs.com', 'https://nga.178.com', 'https://nga.cn'].includes(target.origin)
+    || target.username || target.password) {
+    throw new NgaClientError('NETWORK_ERROR', '已拦截非 NGA 站点的请求');
+  }
+}
+
+function localDay(date = new Date()): string {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map((n) => String(n).padStart(2, '0')).join('-');
+}
+
+function flag(value: unknown): boolean {
+  return value === true || value === 1 || value === '1';
+}
+
+function checkMutation(result: Record<string, unknown>): void {
+  const message = String(result.msg || result.message || '');
+  const failed = /失败|禁止|权限不足|错误|未登录/.test(message) ||
+    (result.code !== undefined && Number(result.code) !== 0) ||
+    result.success === false || result.ok === false || result.error === true;
+  if (failed || Object.keys(result).length === 0) {
+    throw new NgaClientError('API_ERROR', message || '操作未确认，请刷新后重试');
+  }
+}
+
 class NgaClient {
-  private sessionCookies = new Map<string, string>();
+  constructor(private readonly candidate?: AuthState) {}
+
+  async validateLogin(uid: string, cid: string): Promise<AuthState> {
+    if (!/^[1-9]\d*$/.test(uid) || !cid || /[\s;]/.test(cid)) {
+      throw new NgaClientError('AUTH_REQUIRED', '登录信息格式错误');
+    }
+    const candidate = { uid, cid, loggedIn: true };
+    const client = new NgaClient(candidate);
+    // Public profile data alone does not establish a logged-in session.
+    const parsed = await client.requestJson('/nuke.php?__lib=noti&__act=get_all&raw=3&__output=11', {
+      method: 'POST', body: 'raw=3',
+    });
+    const root = ((parsed.data ?? parsed) as Record<string, unknown>)['0'];
+    if (Number(parsed.code ?? 0) !== 0 || !root || typeof root !== 'object' ||
+        !('unread' in root || '0' in root || '1' in root || '2' in root)) {
+      throw new NgaClientError('AUTH_REQUIRED', '无法验证登录状态，请重新登录');
+    }
+    return { ...candidate, ...await client.fetchUserProfile(uid) };
+  }
 
   private getBaseUrl(): string {
     return appStore.getSettings().baseUrl || 'https://bbs.nga.cn';
@@ -179,18 +226,11 @@ class NgaClient {
       if (name === 'ngaPassportUid' && /^guest/i.test(val)) continue;
       if (name === 'ngaPassportUid' || name === 'ngaPassportCid') continue;
       targetMap.set(name, val);
-      this.sessionCookies.set(name, val);
     }
   }
 
-  private buildCookieHeader(tempCookies?: Map<string, string>): string {
-    const merged = new Map<string, string>(this.sessionCookies);
-    if (tempCookies) {
-      for (const [k, v] of tempCookies.entries()) {
-        merged.set(k, v);
-      }
-    }
-    const auth = appStore.getAuth();
+  private buildCookieHeader(tempCookies: Map<string, string>, auth: AuthState): string {
+    const merged = new Map(tempCookies);
     if (auth.loggedIn && auth.uid && auth.cid && !/^guest/i.test(auth.uid)) {
       merged.set('ngaPassportUid', auth.uid);
       merged.set('ngaPassportCid', auth.cid);
@@ -213,17 +253,20 @@ class NgaClient {
     let currentUrl = pathWithQuery.startsWith('http') ? pathWithQuery : `${baseUrl}${pathWithQuery}`;
     let method = options.method || 'GET';
     let body = options.body;
+    const auth = this.candidate ?? appStore.getAuth();
+    const signal = AbortSignal.timeout(20000);
     const tempCookies = new Map<string, string>();
     const doFetch = net?.fetch ? net.fetch.bind(net) : fetch;
 
     let res: Response | null = null;
     for (let hop = 0; hop <= 5; hop++) {
+      checkRequestUrl(currentUrl);
       const headers: Record<string, string> = {
         'User-Agent': options.userAgent || MOBILE_UA,
         Referer: `${baseUrl}/`,
         Accept: 'application/json, text/javascript, */*; q=0.01',
       };
-      const cookieStr = this.buildCookieHeader(tempCookies);
+      const cookieStr = this.buildCookieHeader(tempCookies, auth);
       if (cookieStr) {
         headers.Cookie = cookieStr;
       }
@@ -236,6 +279,7 @@ class NgaClient {
           method,
           headers,
           body,
+          signal,
           credentials: 'omit',
           redirect: 'manual',
         });
@@ -270,6 +314,9 @@ class NgaClient {
     }
 
     const buf = Buffer.from(await res.arrayBuffer());
+    if (!this.candidate && appStore.getAuth() !== auth) {
+      throw new NgaClientError('AUTH_REQUIRED', '登录状态已改变');
+    }
     const text = decodeResponseBuffer(buf, res.headers.get('content-type') || '');
     return { status: res.status, text };
   }
@@ -284,6 +331,9 @@ class NgaClient {
     } = {}
   ): Promise<Record<string, unknown>> {
     const { status, text } = await this.requestRaw(pathWithQuery, options);
+    if (status === 401 || status === 403) {
+      throw new NgaClientError('AUTH_REQUIRED', '请重新登录 NGA 账号');
+    }
     const trimmed = text.trim();
 
     // NGA sometimes returns an HTML login/403 error page instead of JSON
@@ -317,7 +367,7 @@ class NgaClient {
       throw new NgaClientError('API_ERROR', errMsg);
     }
 
-    if (status >= 400) {
+    if (status < 200 || status >= 300) {
       throw new NgaClientError('API_ERROR', `请求失败 (HTTP ${status})`);
     }
 
@@ -380,7 +430,23 @@ class NgaClient {
     });
   }
 
-  async syncFavoriteForums(): Promise<ForumItem[]> {
+  private forumQueue: Promise<void> = Promise.resolve();
+
+  private queueForumChange<T>(operation: () => Promise<T>): Promise<T> {
+    const auth = appStore.getAuth();
+    const pending = this.forumQueue.then(() => {
+      if (auth !== appStore.getAuth()) throw new NgaClientError('AUTH_REQUIRED', '账号已切换');
+      return operation();
+    });
+    this.forumQueue = pending.then(() => undefined, () => undefined);
+    return pending;
+  }
+
+  syncFavoriteForums(): Promise<ForumItem[]> {
+    return this.queueForumChange(() => this.loadFavoriteForums());
+  }
+
+  private async loadFavoriteForums(): Promise<ForumItem[]> {
     const auth = appStore.getAuth();
     if (!auth.loggedIn) {
       return appStore.getFavoriteForums();
@@ -392,9 +458,9 @@ class NgaClient {
         body: 'action=get',
       });
       const data = (parsed.data ?? parsed) as Record<string, unknown>;
-      const rawMap = (data['0'] ?? data.result ?? {}) as Record<string, unknown>;
+      const rawMap = (data['0'] ?? data.result) as Record<string, unknown>;
       const entries = extractOrderedEntries<Record<string, unknown>>(rawMap);
-      if (entries.length > 0) {
+      if (entries.length > 0 || (rawMap && typeof rawMap === 'object' && !Object.keys(rawMap).length)) {
         const remote: ForumItem[] = entries.map((f) => {
           const fid = Number(f.fid ?? f.id ?? 0);
           const stid =
@@ -412,28 +478,26 @@ class NgaClient {
         });
         return appStore.setFavoriteForums(remote);
       }
-    } catch {
-      // Keep local favorites when cloud sync fails or user has empty remote list
+    } catch (err) {
+      if (auth !== appStore.getAuth()) throw err;
+      // The cached list is still available offline.
     }
     return appStore.getFavoriteForums();
   }
 
-  async toggleFavoriteForum(forum: ForumItem): Promise<{ favorites: ForumItem[]; added: boolean }> {
-    const localResult = appStore.toggleFavoriteForum(forum);
-    const auth = appStore.getAuth();
-    if (auth.loggedIn) {
-      try {
-        await this.requestJson('/nuke.php?__lib=forum_favor2&__act=forum_favor&__output=11', {
+  toggleFavoriteForum(forum: ForumItem): Promise<{ favorites: ForumItem[]; added: boolean }> {
+    return this.queueForumChange(async () => {
+      if (appStore.getAuth().loggedIn) {
+        const id = forum.stid ?? forum.fid;
+        const exists = appStore.getFavoriteForums().some((f) => (f.stid ?? f.fid) === id);
+        const result = await this.requestJson('/nuke.php?__lib=forum_favor2&__act=forum_favor&__output=11', {
           method: 'POST',
-          body: `action=${localResult.added ? 'add' : 'del'}&fid=${encodeURIComponent(
-            String(forum.stid ?? forum.fid)
-          )}`,
+          body: encodeGbkForm({ action: exists ? 'del' : 'add', fid: id }),
         });
-      } catch {
-        // Ignore remote failure; local state remains intact
+        checkMutation(result);
       }
-    }
-    return localResult;
+      return appStore.toggleFavoriteForum(forum);
+    });
   }
 
   async getTopicList(params: GetTopicListParams): Promise<TopicListResponse> {
@@ -577,6 +641,9 @@ class NgaClient {
       }
     }
 
+    if (params.favorOnly && appStore.getAuth().loggedIn) {
+      appStore.updateFavoriteTopics(topics.map((topic) => topic.tid), true);
+    }
     const forumName = params.favorOnly
       ? '我的收藏主题'
       : params.authorId && !forumInfo.name
@@ -819,6 +886,7 @@ class NgaClient {
       forumName,
       authorId: tauthorId ?? posts[0]?.authorId ?? '',
       authorName,
+      favorited: this.topicFavorite(params.tid, parsed),
       totalRows,
       perPage,
       page: currentPage,
@@ -868,12 +936,22 @@ class NgaClient {
       forumName,
       authorId: String(topicObj.authorid ?? posts[0]?.authorId ?? ''),
       authorName,
+      favorited: this.topicFavorite(params.tid, topicObj),
       totalRows,
       perPage,
       page: currentPage,
       totalPages,
       posts,
     };
+  }
+
+  private topicFavorite(tid: number, topic: Record<string, unknown>): boolean {
+    if (!appStore.getAuth().loggedIn) return false;
+    const value = topic.favorited ?? topic.is_favor ?? topic.isFavor ?? topic.favor;
+    if (value === undefined || value === null) return appStore.isFavoriteTopic(tid);
+    const favorite = flag(value);
+    appStore.updateFavoriteTopics([tid], favorite);
+    return favorite;
   }
 
   async getThreadDetail(params: GetThreadDetailParams): Promise<ThreadDetailResponse> {
@@ -932,30 +1010,35 @@ class NgaClient {
       body: encodeGbkForm(form),
     });
 
+    if (status === 401 || status === 403) {
+      throw new NgaClientError('AUTH_REQUIRED', '请重新登录 NGA 账号');
+    }
+    if (status < 200 || status >= 300) {
+      throw new NgaClientError('API_ERROR', '提交失败 (HTTP ' + status + ')');
+    }
     const trimmed = text.trim();
+    let message = stripHtmlTags(trimmed);
+    let confirmed = false;
     if (trimmed.startsWith('{') || trimmed.startsWith('window.script_muti_get_var_store')) {
       const parsed = JSON.parse(sanitizeNgaJson(trimmed)) as Record<string, unknown>;
-      const errMsg = extractErrorMessage(parsed);
-      if (errMsg) {
-        if (isAuthErrorMessage(errMsg, status)) {
-          throw new NgaClientError('AUTH_REQUIRED', errMsg);
-        }
-        throw new NgaClientError('API_ERROR', errMsg);
+      const data = (parsed.data ?? {}) as Record<string, unknown>;
+      message = stripHtmlTags(String(parsed.msg ?? parsed.message ?? data.__MESSAGE ?? data.msg ?? ''));
+      const explicitError = extractErrorMessage({ error: parsed.error });
+      if (explicitError || parsed.error === true || parsed.ok === false || parsed.success === false || Number(parsed.code ?? 0) !== 0) {
+        const reason = explicitError || message || '提交失败';
+        throw new NgaClientError(isAuthErrorMessage(reason, status) ? 'AUTH_REQUIRED' : 'API_ERROR', reason);
       }
-      return { ok: true, message: '发布成功' };
+      confirmed = parsed.ok === true || parsed.success === true ||
+        Number(data.pid) > 0 || (params.action === 'new' && Number(data.tid) > 0);
     }
-
-    const plain = stripHtmlTags(trimmed);
-    if (status === 403 || isAuthErrorMessage(plain, status)) {
+    if (isAuthErrorMessage(message, status)) {
       throw new NgaClientError('AUTH_REQUIRED', '请先登录后再发帖或回帖');
     }
-    if (/发贴完毕|发布成功|操作成功|修改完毕/i.test(plain)) {
+    if (!/错误|失败|禁止|间隔|权限|验证码|未成功/.test(message) &&
+        (confirmed || /发[帖贴]完毕|发布成功|回复成功|操作成功|修改完毕|修改成功/.test(message))) {
       return { ok: true, message: '发布成功' };
     }
-    if (status >= 400 || /错误|失败|禁止|间隔|权限/i.test(plain)) {
-      throw new NgaClientError('API_ERROR', plain.slice(0, 200) || `提交失败 (${status})`);
-    }
-    return { ok: true, message: '发布成功' };
+    throw new NgaClientError('API_ERROR', message.slice(0, 160) || '未确认发布结果，请先刷新帖子核对');
   }
 
   async getNotifications(): Promise<NotificationsResponse> {
@@ -1049,14 +1132,14 @@ class NgaClient {
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
       const checkedToday =
-        Boolean(info.is_checked || info.checked) || last * 1000 >= todayStart.getTime();
+        flag(info.is_checked) || flag(info.checked) || last * 1000 >= todayStart.getTime();
       return {
         checkedIn: checkedToday,
         continued,
         sum,
       };
     } catch {
-      const todayKey = new Date().toISOString().slice(0, 10);
+      const todayKey = localDay();
       return {
         checkedIn: appStore.getLastCheckInDate() === todayKey,
         continued: 0,
@@ -1070,9 +1153,10 @@ class NgaClient {
       method: 'POST',
       body: '',
     });
+    checkMutation(parsed);
     const data = (parsed.data ?? parsed) as Record<string, unknown>;
     const info = (data['0'] ?? data) as Record<string, unknown>;
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = localDay();
     appStore.setLastCheckInDate(todayKey);
     return {
       checkedIn: true,
@@ -1083,13 +1167,15 @@ class NgaClient {
   }
 
   async toggleTopicFavor(tid: number, action: 'add' | 'del'): Promise<boolean> {
-    await this.requestJson('/nuke.php?__lib=topic_favor&__act=topic_favor&__output=11', {
+    const result = await this.requestJson('/nuke.php?__lib=topic_favor&__act=topic_favor&__output=11', {
       method: 'POST',
       body: encodeGbkForm({
         action,
         tid,
       }),
     });
+    checkMutation(result);
+    appStore.updateFavoriteTopics([tid], action === 'add');
     return action === 'add';
   }
 
@@ -1242,21 +1328,25 @@ class NgaClient {
     const baseUrl = this.getBaseUrl();
     let currentUrl = `${baseUrl}/read.php?pid=${pid}&to=1`;
     const doFetch = net?.fetch ? net.fetch.bind(net) : fetch;
+    const auth = this.candidate ?? appStore.getAuth();
+    const signal = AbortSignal.timeout(20000);
     const tempCookies = new Map<string, string>();
 
     try {
       for (let hop = 0; hop < 4; hop++) {
+        checkRequestUrl(currentUrl);
         const headers: Record<string, string> = {
           'User-Agent': MOBILE_UA,
           Referer: `${baseUrl}/`,
         };
-        const cookieStr = this.buildCookieHeader(tempCookies);
+        const cookieStr = this.buildCookieHeader(tempCookies, auth);
         if (cookieStr) {
           headers.Cookie = cookieStr;
         }
         const res = await doFetch(currentUrl, {
           method: 'GET',
           headers,
+          signal,
           credentials: 'omit',
           redirect: 'manual',
         });

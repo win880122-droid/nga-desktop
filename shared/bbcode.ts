@@ -8,6 +8,7 @@ export type BBNode =
   | { type: 'italic'; children: BBNode[] }
   | { type: 'underline'; children: BBNode[] }
   | { type: 'strike'; children: BBNode[] }
+  | { type: 'sup' | 'sub'; children: BBNode[] }
   | { type: 'heading'; children: BBNode[] }
   | { type: 'color'; color: string; children: BBNode[] }
   | { type: 'size'; size: string; children: BBNode[] }
@@ -21,6 +22,7 @@ export type BBNode =
       children: BBNode[];
       internalTid?: number;
       internalPid?: number;
+      internalPage?: number;
       internalFid?: number;
       internalUid?: string;
     }
@@ -28,8 +30,10 @@ export type BBNode =
   | { type: 'list'; ordered: boolean; items: BBNode[][] }
   | { type: 'table'; rows: BBNode[][][] }
   | { type: 'emoticon'; group: string; name: string; url: string; code: string }
-  | { type: 'mention'; uid?: string; tid?: number; pid?: number; label: string }
+  | { type: 'mention'; uid?: string; tid?: number; pid?: number; page?: number; label: string }
   | { type: 'dice'; expression: string }
+  | { type: 'audio'; src: string }
+  | { type: 'video'; src: string; poster?: string }
   | { type: 'media'; kind: 'audio' | 'video' | 'flash'; src: string };
 
 const ALLOWED_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{2,20}|rgba?\([^)]+\))$/;
@@ -46,6 +50,7 @@ function sanitizeHref(raw: string): string | null {
   const trimmed = stripOuterQuotes(raw);
   if (!trimmed) return null;
   if (/^\s*(?:javascript|vbscript|data):/i.test(trimmed)) return null;
+  if (trimmed.startsWith('//')) return 'https:' + trimmed;
   if (trimmed.startsWith('/')) return `https://bbs.nga.cn${trimmed}`;
   if (/^(?:read|thread|nuke)\.php/i.test(trimmed)) return `https://bbs.nga.cn/${trimmed}`;
   if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/nga\.178\.com/gi, 'nga.cn');
@@ -53,16 +58,21 @@ function sanitizeHref(raw: string): string | null {
   return null;
 }
 
-function parseInternalLink(href: string): { tid?: number; pid?: number; fid?: number; uid?: string } {
+function validPage(value: string | null): number | undefined {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 ? page : undefined;
+}
+
+function parseInternalLink(href: string): { tid?: number; pid?: number; page?: number; fid?: number; uid?: string } {
   try {
     const u = new URL(href);
-    if (!/(?:nga\.cn|ngabbs\.com|nga\.178\.com)$/i.test(u.hostname)) {
+    if (!/(?:^|\.)(?:nga\.cn|ngabbs\.com|nga\.178\.com)$/i.test(u.hostname)) {
       return {};
     }
     if (u.pathname.endsWith('/read.php')) {
       const tid = Number(u.searchParams.get('tid') || 0) || undefined;
       const pid = Number(u.searchParams.get('pid') || 0) || undefined;
-      return { tid, pid };
+      return { tid, pid, page: validPage(u.searchParams.get('page')) };
     }
     if (u.pathname.endsWith('/thread.php')) {
       const fid = Number(u.searchParams.get('fid') || 0) || undefined;
@@ -118,6 +128,7 @@ interface OpenTag {
   arg?: string;
   children: BBNode[];
   rawStart: number;
+  items?: BBNode[][];
 }
 
 function buildQuoteMetadata(innerRaw: string): { tid?: number; pid?: number; uid?: string } {
@@ -139,6 +150,64 @@ function findMatchingClose(input: string, fromIdx: number, tagName: string): { e
   return { endTagStart: idx, endTagEnd: idx + needle.length };
 }
 
+function readAttribute(attributes: string, name: string): string {
+  const attribute = /(?:^|\s)([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g;
+  for (const match of attributes.matchAll(attribute)) {
+    if (match[1].toLowerCase() === name) return match[2] ?? match[3] ?? match[4];
+  }
+  return '';
+}
+
+function mediaUrl(attributes: string, name = 'src'): string | undefined {
+  const url = normalizeNgaImageUrl(readAttribute(attributes, name));
+  return /^https:\/\/(?:[\w-]+\.)+(?:nga\.cn|ngabbs\.com)\/[^\s<>]*$/i.test(url) ? url : undefined;
+}
+
+function mediaNode(kind: string, attrs: string, body: string): BBNode {
+  let src = mediaUrl(attrs);
+  for (const source of body.matchAll(/<source\b([^<>]*)>/gi)) {
+    if (src) break;
+    src = mediaUrl(source[1]);
+  }
+  if (!src) return { type: 'text', text: kind === 'audio' ? '[音频不可用]' : '[视频不可用]' };
+  if (kind === 'audio') return { type: 'audio', src };
+  return { type: 'video', src, poster: mediaUrl(attrs, 'poster') };
+}
+
+function finishListItem(tag: OpenTag): void {
+  if (tag.children.some((node) => node.type !== 'newline' && (node.type !== 'text' || node.text.trim()))) {
+    (tag.items ??= []).push(tag.children);
+  }
+  tag.children = [];
+}
+
+const supportedNested = new Set([
+  'b',
+  'i',
+  'u',
+  'del',
+  's',
+  'h',
+  'sup',
+  'sub',
+  'center',
+  'list',
+  'spoiler',
+  'color',
+  'size',
+  'font',
+  'align',
+  'l',
+  'r',
+  'quote',
+  'reply',
+  'collapse',
+  'url',
+  'pid',
+  'tid',
+  'uid',
+]);
+
 function parseNodes(input: string): BBNode[] {
   const root: BBNode[] = [];
   const stack: OpenTag[] = [];
@@ -156,6 +225,18 @@ function parseNodes(input: string): BBNode[] {
       case 'del':
       case 's':
         return { type: 'strike', children: tag.children };
+      case 'sup':
+      case 'sub':
+        return { type: tag.tag, children: tag.children };
+      case 'center':
+        return { type: 'align', align: 'center', children: tag.children };
+      case 'list':
+        finishListItem(tag);
+        return {
+          type: 'list',
+          ordered: /^(1|a|i)$/i.test(stripOuterQuotes(tag.arg ?? '')),
+          items: tag.items ?? [],
+        };
       case 'h':
         return { type: 'heading', children: tag.children };
       case 'color': {
@@ -181,10 +262,11 @@ function parseNodes(input: string): BBNode[] {
         const meta = innerRaw ? buildQuoteMetadata(innerRaw) : {};
         return { type: 'quote', ...meta, children: tag.children };
       }
+      case 'spoiler':
       case 'collapse':
         return {
           type: 'collapse',
-          title: stripOuterQuotes(tag.arg || '') || '点击展开折叠内容',
+          title: stripOuterQuotes(tag.arg || '') || (tag.tag === 'spoiler' ? '点击查看隐藏内容' : '点击展开折叠内容'),
           children: tag.children,
         };
       case 'url': {
@@ -201,6 +283,7 @@ function parseNodes(input: string): BBNode[] {
           children,
           internalTid: internal.tid,
           internalPid: internal.pid,
+          internalPage: internal.page,
           internalFid: internal.fid,
           internalUid: internal.uid,
         };
@@ -210,7 +293,7 @@ function parseNodes(input: string): BBNode[] {
         const pid = Number(parts[0]) || undefined;
         const tid = Number(parts[1]) || undefined;
         const label = collectPlainText(tag.children).trim() || `回复 #${pid || ''}`;
-        return { type: 'mention', pid, tid, label };
+        return { type: 'mention', pid, tid, page: validPage(parts[2]), label };
       }
       case 'tid': {
         const tid = Number(stripOuterQuotes(tag.arg || '')) || undefined;
@@ -238,7 +321,21 @@ function parseNodes(input: string): BBNode[] {
     }
   };
 
+  // Match at the parser cursor so [code] blocks keep their literal HTML.
+  const mediaTag = /<(audio|video)\b([^<>]*?)(?:\/\s*>|>([\s\S]*?)<\/\1\s*>)/iy;
   while (i < input.length) {
+    if (input[i] === '<') {
+      mediaTag.lastIndex = i;
+      const media = mediaTag.exec(input);
+      if (media) {
+        flushText(i);
+        currentList().push(mediaNode(media[1].toLowerCase(), media[2], media[3] ?? ''));
+        i = mediaTag.lastIndex;
+        textStart = i;
+        continue;
+      }
+    }
+
     if (input[i] !== '[') {
       i += 1;
       continue;
@@ -278,7 +375,7 @@ function parseNodes(input: string): BBNode[] {
       // Unwind any unclosed inner tags gracefully
       while (stack.length - 1 > foundIdx) {
         const unclosed = stack.pop()!;
-        currentList().push(...unclosed.children);
+        currentList().push(...(unclosed.items?.flat() ?? []), ...unclosed.children);
       }
 
       const targetTag = stack.pop()!;
@@ -369,21 +466,12 @@ function parseNodes(input: string): BBNode[] {
       }
     }
 
-    if (tagName === 'list') {
-      const close = findMatchingClose(input, closeBracket + 1, 'list');
-      if (close) {
-        flushText(i);
-        const inner = input.slice(closeBracket + 1, close.endTagStart);
-        const parts = inner.split(/\[\*\]/g).map((s) => s.trim()).filter(Boolean);
-        currentList().push({
-          type: 'list',
-          ordered: Boolean(tagArg && /^(1|a|i)$/i.test(stripOuterQuotes(tagArg))),
-          items: parts.map((p) => parseNodes(p)),
-        });
-        i = close.endTagEnd;
-        textStart = i;
-        continue;
-      }
+    if (tagName === '*' && stack.at(-1)?.tag === 'list') {
+      flushText(i);
+      finishListItem(stack[stack.length - 1]);
+      i = closeBracket + 1;
+      textStart = i;
+      continue;
     }
 
     if (tagName === 'table') {
@@ -412,28 +500,6 @@ function parseNodes(input: string): BBNode[] {
       }
     }
 
-    const supportedNested = new Set([
-      'b',
-      'i',
-      'u',
-      'del',
-      's',
-      'h',
-      'color',
-      'size',
-      'font',
-      'align',
-      'l',
-      'r',
-      'quote',
-      'reply',
-      'collapse',
-      'url',
-      'pid',
-      'tid',
-      'uid',
-    ]);
-
     if (supportedNested.has(tagName)) {
       flushText(i);
       stack.push({
@@ -454,7 +520,7 @@ function parseNodes(input: string): BBNode[] {
 
   while (stack.length > 0) {
     const unclosed = stack.pop()!;
-    currentList().push(...unclosed.children);
+    currentList().push(...(unclosed.items?.flat() ?? []), ...unclosed.children);
   }
 
   return root;
@@ -482,6 +548,8 @@ export function collectPlainText(nodes: BBNode[]): string {
       case 'dice':
         out += `[骰子: ${n.expression}]`;
         break;
+      case 'audio':
+      case 'video':
       case 'media':
         out += n.src;
         break;
@@ -504,15 +572,72 @@ export function collectPlainText(nodes: BBNode[]): string {
   return out;
 }
 
-function convertSafeInlineHtml(raw: string): string {
-  return raw.replace(/<(\/?)(b|i|u|del)>/gi, (_m, slash: string, tag: string) => {
-    return `[${slash}${tag.toLowerCase()}]`;
-  });
+function decodeMarkup(raw: string): string {
+  const decoded = decodeHtmlEntities(raw);
+  // Some API responses escape the markup twice. Limit decoding to two passes.
+  return /&(?:lt|gt|quot|apos|nbsp|#\d+|#x[\da-f]+);/i.test(decoded)
+    ? decodeHtmlEntities(decoded) : decoded;
 }
+
+// Only translate known presentation tags. Never insert server HTML into the DOM.
+function normalizePostMarkup(raw: string): string {
+  const inline: Record<string, string> = {
+    sub: 'sub', sup: 'sup', center: 'center', tr: 'tr', table: 'table', td: 'td',
+    b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', del: 'del', strike: 'del', s: 'del', blockquote: 'quote',
+  };
+  return decodeMarkup(raw)
+    .replace(/<a\s+([^<>]*)>([\s\S]*?)<\/a\s*>/gi, (_tag, attrs: string, text: string) => {
+      const href = sanitizeHref(readAttribute(attrs, 'href'));
+      return href && !/[\[\]]/.test(href) ? '[url=' + href + ']' + text + '[/url]' : text;
+    })
+    .replace(/<img\s+([^<>]*)>/gi, (_tag, attrs: string) => {
+      const src = normalizeNgaImageUrl(readAttribute(attrs, 'src'));
+      if (/^https?:\/\/[^\s\[\]]+$/i.test(src)) return '[img]' + src + '[/img]';
+      return '[图片不可用]';
+    })
+    .replace(/<caption(?:\s+[^<>]*)?>([\s\S]*?)<\/caption\s*>/gi, '[tr][td][b]$1[/b][/td][/tr]')
+    .replace(/<table(?:\s+[^<>]*)?>\s*<\/table\s*>/gi, '')
+    .replace(/<h[1-6]\b[^<>]*>[ \t]*<\/h[1-6]\s*>/gi, '\n')
+    .replace(/<(\/?)(b|strong|i|em|u|del|strike|s|blockquote|sup|sub|center|ul|ol|li|table|thead|tbody|tfoot|tr|th|td|colgroup|col|br|hr|span|font|small|div|p|h[1-6])(?:\s+[^<>]*)?\/?>/gi,
+      (_tag, slash: string, name: string) => {
+        const key = name.toLowerCase();
+        if (key === 'ul' || key === 'ol') return slash ? '[/list]' : key === 'ol' ? '[list=1]' : '[list]';
+        if (key === 'li') return slash ? '' : '[*]';
+        if (key === 'th') return slash ? '[/b][/td]' : '[td][b]';
+        if (inline[key]) return '[' + slash + inline[key] + ']';
+        if (/^h\d$/.test(key)) return '[' + slash + 'h]';
+        if (key === 'br' || key === 'hr' || (slash && (key === 'p' || key === 'div'))) return '\n';
+        return '';
+      });
+}
+
+const codeBlock = /(\[code(?:=[^\]]*)?\][\s\S]*?\[\/code\])/gi;
 
 export function parseBBCode(raw: string): BBNode[] {
   if (!raw) return [];
-  const withInlineBb = convertSafeInlineHtml(raw);
-  const normalized = decodeHtmlEntities(withInlineBb).replace(/\r\n?/g, '\n');
+  const normalized = raw.replace(/\r\n?/g, '\n')
+    .split(codeBlock)
+    .map((part, index) => index % 2 ? part : normalizePostMarkup(part))
+    .join('');
   return parseNodes(normalized);
+}
+
+// Keep plain labels independent from editor input, including user-defined [topic] prefixes.
+export function plainDisplayText(raw: string): string {
+  if (!/[<\[&\r\n]/.test(raw)) return raw;
+  return raw.split(codeBlock)
+    .map((part, index) => {
+      if (index % 2) return part.replace(/^\[code(?:=[^\]]*)?\]|\[\/code\]$/gi, '');
+      return decodeMarkup(part)
+        .replace(/\[(img|video|audio|flash)(?:=[^\]]*)?\][\s\S]*?\[\/\1\]/gi, ' ')
+        .replace(/\[(list|table)(?:=[^\]]*)?\]([\s\S]*?)\[\/\1\]/gi,
+          (_match, _name, body: string) => body.replace(/\[\/?(?:tr|td|\*)(?:=[^\]]*)?\]/gi, ' '))
+        .replace(/<(audio|video)\b[^<>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+        .replace(/<\/?(?:h[1-6]|br|hr|p|div|blockquote|ul|ol|li|table|caption|thead|tbody|tfoot|tr|td|th|colgroup|col|center|img|audio|video|source)(?:\s+[^<>]*)?\/?>/gi, ' ')
+        .replace(/<\/?(?:a|b|strong|i|em|u|del|strike|s|span|small|font|sup|sub)(?:\s+[^<>]*)?\/?>/gi, '')
+        .replace(/\[(spoiler|collapse)(?:=[^\]]*)?\][\s\S]*?\[\/\1\]/gi, '[隐藏内容]')
+        .replace(/\[(b|i|u|s|del|sup|sub|h|center|align|size|font|color|url|uid|tid|pid|quote|reply)(?:=[^\]]*)?\]([\s\S]*?)\[\/\1\]/gi,
+          (_match, _name, body: string) => collectPlainText(parseBBCode(body)));
+    })
+    .join('').replace(/\s+/g, ' ').trim();
 }

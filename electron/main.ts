@@ -165,7 +165,7 @@ function serializeIpcError(err: unknown): Error {
 
 function registerIpcHandlers(): void {
   ipcMain.handle('app:bootstrap', () => ({
-    auth: appStore.getAuth(),
+    auth: { ...appStore.getAuth(), cid: '' },
     settings: appStore.getSettings(),
     favoriteForums: appStore.getFavoriteForums(),
     browseHistory: appStore.getBrowseHistory(),
@@ -299,15 +299,16 @@ function registerIpcHandlers(): void {
   ipcMain.handle('auth:openLoginWindow', () => {
     openLoginWindow(mainWindow, (auth) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('auth:changed', auth);
+        mainWindow.webContents.send('auth:changed', { ...auth, cid: '' });
       }
     });
   });
 
   ipcMain.handle('auth:setManual', async (_e, uid: string, cid: string) => {
-    const initial = appStore.setAuth({ uid, cid, loggedIn: true });
-    const profile = await ngaClient.fetchUserProfile(uid);
-    const enriched = appStore.setAuth({ ...initial, ...profile, loggedIn: true });
+    const previous = appStore.getAuth();
+    const verified = await ngaClient.validateLogin(uid.trim(), cid.trim());
+    if (appStore.getAuth() !== previous) throw new Error('登录状态已改变');
+    const enriched = { ...appStore.setAuth(verified), cid: '' };
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('auth:changed', enriched);
     }

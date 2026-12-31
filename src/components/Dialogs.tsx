@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { X } from 'lucide-react';
 import { ForumItem } from '@shared/types';
 import { ForumIcon } from './ForumIcon';
@@ -222,10 +223,10 @@ export const SubForumsDrawer: React.FC<{
                 }}
               >
                 <div style={{ transform: 'scale(0.6)', margin: -12 }}>
-                  <ForumIcon fid={sf.fid} stid={sf.stid} iconUrl={sf.iconUrl} name={sf.name} />
+                  <ForumIcon fid={sf.fid} stid={sf.stid} iconUrl={sf.iconUrl} name={plainDisplayText(sf.name)} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 500 }}>{sf.name}</div>
+                  <div style={{ fontWeight: 500 }}>{plainDisplayText(sf.name)}</div>
                   {sf.info && (
                     <div
                       style={{
@@ -236,7 +237,7 @@ export const SubForumsDrawer: React.FC<{
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {sf.info}
+                      {plainDisplayText(sf.info)}
                     </div>
                   )}
                 </div>

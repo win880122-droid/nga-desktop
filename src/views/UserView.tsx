@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import {
   ArrowLeft,
   ArrowLeftToLine,
@@ -45,7 +46,7 @@ interface UserViewProps {
     subject?: string,
     forumName?: string
   ) => void;
-  onNavigateThread: (tid: number, pid?: number) => void;
+  onNavigateThread: (tid: number, pid?: number, page?: number) => void;
   onNavigateBoard: (fid: number) => void;
   onNavigateUser: (uid: string, initialUser?: Partial<PostUser>) => void;
   onImageClick: (src: string) => void;
@@ -561,8 +562,8 @@ export const UserView: React.FC<UserViewProps> = ({
                           }}
                         >
                           <span>
-                            {topic.subject}
-                            {hasParent ? ` 【${topic.parentForumName}】` : ''}
+                            {plainDisplayText(topic.subject)}
+                            {hasParent ? ` 【${plainDisplayText(topic.parentForumName ?? '')}】` : ''}
                           </span>
                           {topic.isDigest && <span className="topic-badge digest">精</span>}
                           {topic.isLocked && <span className="topic-badge locked">锁</span>}
@@ -654,8 +655,8 @@ export const UserView: React.FC<UserViewProps> = ({
                       >
                         <div className="topic-subject-row">
                           <span>
-                            {item.subject}
-                            {hasParent ? ` 【${item.parentForumName}】` : ''}
+                            {plainDisplayText(item.subject)}
+                            {hasParent ? ` 【${plainDisplayText(item.parentForumName ?? '')}】` : ''}
                           </span>
                           {isLocating && <span className="topic-badge">定位中...</span>}
                         </div>

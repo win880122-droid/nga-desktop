@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftToLine,
@@ -22,7 +22,7 @@ import {
 import { BrowseHistoryInput, NgaApiError, PostItem, PostUser, ThreadDetailResponse } from '@shared/types';
 import { formatCurrency, formatNgaDate, formatReputation } from '@shared/ngaUtils';
 import { isNavigableUid } from '@shared/userProfile';
-import { collectPlainText, parseBBCode } from '@shared/bbcode';
+import { collectPlainText, parseBBCode, plainDisplayText } from '@shared/bbcode';
 import { parseIpcError } from '@/utils/error';
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss';
 import { BBCodeRenderer } from '@/components/BBCodeRenderer';
@@ -44,7 +44,7 @@ interface ThreadViewProps {
   showSignatures: boolean;
   onUpdateHeader: (subject: string, forumName: string) => void;
   onRecordHistory: (input: BrowseHistoryInput) => void;
-  onNavigateThread: (tid: number, pid?: number) => void;
+  onNavigateThread: (tid: number, pid?: number, page?: number) => void;
   onNavigateBoard: (fid: number) => void;
   onNavigateUser: (uid: string, initialUser?: Partial<PostUser>) => void;
   onOpenComposer: (ctx: ComposerContext) => void;
@@ -105,7 +105,7 @@ const PostAvatar: React.FC<{ avatar: string; username: string }> = ({ avatar, us
 export const ThreadView: React.FC<ThreadViewProps> = ({
   tid,
   initialFid,
-  initialPage = 1,
+  initialPage,
   targetPid,
   initialSubject,
   initialForumName,
@@ -126,12 +126,13 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
   onOpenLogin,
   onToast,
 }) => {
-  const [page, setPage] = useState(initialPage);
+  const [page, setPage] = useState(initialPage ?? 1);
   const [authorOnlyUid, setAuthorOnlyUid] = useState<string>('');
   const [localFilter, setLocalFilter] = useState('');
   const [data, setData] = useState<ThreadDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NgaApiError | null>(null);
+  const [savingFavor, setSavingFavor] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [openMenuPid, setOpenMenuPid] = useState<number | null>(null);
   const [pageModalOpen, setPageModalOpen] = useState(false);
@@ -173,30 +174,46 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
     () => [moreMenuRef.current, moreBtnRef.current]
   );
 
-  useEffect(() => {
-    setPage(initialPage);
-    setAuthorOnlyUid('');
-    setLocalFilter('');
-    setFavorited(false);
-    setOpenMenuPid(null);
-    setMoreOpen(false);
-  }, [tid, initialPage]);
-
+  const requestId = useRef(0);
+  const pendingPid = useRef(targetPid);
+  const locate = useRef(Boolean(targetPid && !initialPage));
+  const loaded = useRef<ThreadDetailResponse | null>(null);
+  useLayoutEffect(() => {
+    if (!data || loaded.current !== data) return;
+    loaded.current = null;
+    const el = pendingPid.current && document.getElementById('post-' + pendingPid.current);
+    if (el) el.scrollIntoView({ block: 'center' });
+    else if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    pendingPid.current = undefined;
+  }, [data]);
   useEffect(() => {
     setOpenMenuPid(null);
     setMoreOpen(false);
   }, [page]);
 
   const loadThread = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
+      if (locate.current && targetPid) {
+        const located = await window.nga.locatePost(targetPid).catch(() => ({ tid, page: 1 }));
+        if (id !== requestId.current) return;
+        locate.current = false;
+        if ((!located.tid || located.tid === tid) && located.page > 1) {
+          setPage(located.page);
+          return;
+        }
+      }
       const res = await window.nga.getThreadDetail({
         tid,
         page,
         authorId: authorOnlyUid || undefined,
       });
+      if (id !== requestId.current) return;
+      loaded.current = res;
       setData(res);
+      setFavorited(Boolean(res.favorited));
       onUpdateHeaderRef.current(res.subject, res.forumName);
       const meta = initialMetaRef.current;
       onRecordHistoryRef.current({
@@ -209,29 +226,21 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
         lastPage: authorOnlyUid ? undefined : res.page,
         totalPages: authorOnlyUid ? undefined : res.totalPages,
       });
-      if (targetPid) {
-        requestAnimationFrame(() => {
-          const el = document.getElementById(`post-${targetPid}`);
-          if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        });
-      } else if (scrollRef.current) {
-        scrollRef.current.scrollTop = 0;
-      }
     } catch (err) {
+      if (id !== requestId.current) return;
       const parsed = parseIpcError(err);
       setError(parsed);
       if (parsed.code !== 'AUTH_REQUIRED') {
         onToastRef.current(parsed.message, true);
       }
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [tid, page, authorOnlyUid, targetPid]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void loadThread();
+    return () => { requestId.current++; };
   }, [loadThread, refreshSignal]);
 
   const filteredPosts = useMemo(() => {
@@ -242,7 +251,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
       (p) =>
         p.content.toLowerCase().includes(kw) ||
         p.user.username.toLowerCase().includes(kw) ||
-        (p.subject || '').toLowerCase().includes(kw)
+        plainDisplayText(p.subject || '').toLowerCase().includes(kw)
     );
   }, [data, localFilter]);
 
@@ -271,6 +280,9 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
   };
 
   const handleToggleTopicFavor = async () => {
+    if (!currentUid) return onOpenLogin();
+    if (savingFavor) return;
+    setSavingFavor(true);
     try {
       const next = await window.nga.toggleTopicFavor(tid, favorited ? 'del' : 'add');
       setFavorited(next);
@@ -279,6 +291,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
       const parsed = parseIpcError(err);
       if (parsed.code === 'AUTH_REQUIRED') onOpenLogin();
       else onToast(parsed.message, true);
+    } finally {
+      setSavingFavor(false);
     }
   };
 
@@ -382,7 +396,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
           </div>
         </div>
 
-        {post.subject && <div className="post-subject">{post.subject}</div>}
+        {post.subject && <div className="post-subject">{plainDisplayText(post.subject)}</div>}
 
         <BBCodeRenderer
           content={post.content}
@@ -396,7 +410,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
         {extraAttachments.length > 0 && (
           <div className="post-attachments">
             {extraAttachments.map((att, aIdx) =>
-              /\.(png|jpe?g|gif|webp|bmp)$/i.test(att.ext || att.url) ? (
+              showImages && /(?:^|\.)(png|jpe?g|gif|webp|bmp)$/i.test(att.ext || att.url.split(/[?#]/)[0]) ? (
                 <img
                   key={`${att.url}-${aIdx}`}
                   src={att.thumbUrl || att.url}
@@ -479,7 +493,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
           </div>
         )}
 
-        {post.alterInfo && <div className="post-alter">{post.alterInfo}</div>}
+        {post.alterInfo && <div className="post-alter">{plainDisplayText(post.alterInfo)}</div>}
 
         <div className="post-actions-bar">
           <div className="post-btn-group">
@@ -789,6 +803,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
         <button
           type="button"
           className={`cmd-btn ${favorited ? 'active' : ''}`}
+          disabled={!data || savingFavor || loading}
           title={favorited ? '取消收藏主题' : '收藏主题'}
           onClick={() => void handleToggleTopicFavor()}
         >

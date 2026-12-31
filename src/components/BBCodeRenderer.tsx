@@ -7,7 +7,7 @@ interface BBCodeRendererProps {
   content: string;
   showImages?: boolean;
   onImageClick: (src: string) => void;
-  onNavigateThread: (tid: number, pid?: number) => void;
+  onNavigateThread: (tid: number, pid?: number, page?: number) => void;
   onNavigateBoard: (fid: number) => void;
   onNavigateUser?: (uid: string, username?: string) => void;
 }
@@ -19,7 +19,7 @@ const CollapseBlock: React.FC<{
   const [open, setOpen] = useState(false);
   return (
     <div className="bb-collapse">
-      <button type="button" className="bb-collapse-toggle" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="bb-collapse-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
         <span>{title}</span>
       </button>
@@ -54,6 +54,11 @@ export const BBCodeRenderer: React.FC<BBCodeRendererProps> = ({
           return <u key={k}>{renderNodes(node.children, k)}</u>;
         case 'strike':
           return <del key={k}>{renderNodes(node.children, k)}</del>;
+        case 'sup':
+        case 'sub': {
+          const Tag = node.type;
+          return <Tag key={k}>{renderNodes(node.children, k)}</Tag>;
+        }
         case 'heading':
           return (
             <h4 key={k} style={{ margin: '8px 0 4px', fontSize: '1.08em' }}>
@@ -120,7 +125,7 @@ export const BBCodeRenderer: React.FC<BBCodeRendererProps> = ({
               onClick={(e) => {
                 e.preventDefault();
                 if (node.internalTid) {
-                  onNavigateThread(node.internalTid, node.internalPid);
+                  onNavigateThread(node.internalTid, node.internalPid, node.internalPage);
                 } else if (node.internalFid) {
                   onNavigateBoard(node.internalFid);
                 } else if (node.internalUid && onNavigateUser) {
@@ -171,7 +176,7 @@ export const BBCodeRenderer: React.FC<BBCodeRendererProps> = ({
               className="bb-mention"
               onClick={() => {
                 if (node.tid) {
-                  onNavigateThread(node.tid, node.pid);
+                  onNavigateThread(node.tid, node.pid, node.page);
                 } else if (node.uid && isNavigableUid(node.uid) && onNavigateUser) {
                   onNavigateUser(node.uid, node.label.replace(/^@/, ''));
                 }
@@ -186,6 +191,20 @@ export const BBCodeRenderer: React.FC<BBCodeRendererProps> = ({
               <Dices size={14} />
               <span>{node.expression}</span>
             </span>
+          );
+        case 'audio':
+          return <audio key={k} className="bb-audio" controls preload="none" src={node.src} />;
+        case 'video':
+          return (
+            <video
+              key={k}
+              className="bb-video"
+              controls
+              playsInline
+              preload="metadata"
+              src={node.src}
+              poster={showImages ? node.poster : undefined}
+            />
           );
         case 'media':
           return (

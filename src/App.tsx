@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppSettings,
   AuthState,
@@ -11,6 +11,7 @@ import {
   TopicItem,
 } from '@shared/types';
 import { isNavigableUid } from '@shared/userProfile';
+import { parseIpcError } from '@/utils/error';
 import { useNavigation } from '@/hooks/useNavigation';
 import { TitleBar } from '@/components/TitleBar';
 import { SubHeader } from '@/components/SubHeader';
@@ -81,25 +82,31 @@ export const App: React.FC = () => {
     }, 3200);
   }, []);
 
+  const refreshId = useRef(0);
+  const accountId = useRef(0);
   const refreshCategoriesAndFavs = useCallback(async () => {
+    const id = ++refreshId.current;
     setCategoriesLoading(true);
     try {
-      const [cats, favs] = await Promise.all([
+      const [cats, favs] = await Promise.allSettled([
         window.nga.getCategories(),
         window.nga.syncFavoriteForums(),
       ]);
-      setCategories(cats);
-      setFavoriteForums(favs);
-    } catch (err) {
-      addToast(err instanceof Error ? err.message : '刷新版块失败', true);
+      if (id !== refreshId.current) return;
+      if (cats.status === 'fulfilled') setCategories(cats.value);
+      else addToast(parseIpcError(cats.reason).message, true);
+      if (favs.status === 'fulfilled') setFavoriteForums(favs.value);
+      else addToast(parseIpcError(favs.reason).message, true);
     } finally {
-      setCategoriesLoading(false);
+      if (id === refreshId.current) setCategoriesLoading(false);
     }
   }, [addToast]);
 
   const refreshNotifications = useCallback(async () => {
     try {
+      const id = accountId.current;
       const res = await window.nga.getNotifications();
+      if (id !== accountId.current) return;
       setNotifications(res);
     } catch {
       // ignore background notification errors
@@ -125,12 +132,14 @@ export const App: React.FC = () => {
           }
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (mounted) addToast('读取本地配置失败，请检查配置文件及访问权限', true);
+      });
 
     return () => {
       mounted = false;
     };
-  }, [refreshCategoriesAndFavs, refreshNotifications]);
+  }, [addToast, refreshCategoriesAndFavs, refreshNotifications]);
 
   const handleOpenHistory = useCallback(() => {
     push({ view: 'history' });
@@ -167,15 +176,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const offAuth = window.nga.onAuthChanged((nextAuth) => {
+      accountId.current++;
       setAuth(nextAuth);
+      setFavoriteForums([]);
+      setNotifications({ unreadCount: 0, items: [] });
+      void refreshCategoriesAndFavs();
+      setRefreshSignal((s) => s + 1);
       setLoginModalOpen(false);
       if (nextAuth.loggedIn) {
         addToast(`欢迎回来，${nextAuth.username || `UID ${nextAuth.uid}`}`);
         void refreshNotifications();
-        void refreshCategoriesAndFavs();
-        setRefreshSignal((s) => s + 1);
       } else {
-        setNotifications({ unreadCount: 0, items: [] });
+        setComposerCtx(null);
+        goHome();
       }
     });
 
@@ -183,15 +196,17 @@ export const App: React.FC = () => {
       if (action === 'back') goBack();
       else if (action === 'home') goHome();
       else if (action === 'history') handleOpenHistory();
-      else if (action === 'refresh') setRefreshSignal((s) => s + 1);
-      else if (action === 'settings') setMenuDrawerOpen(true);
+      else if (action === 'refresh') {
+        if (current.view === 'home') void refreshCategoriesAndFavs();
+        else setRefreshSignal((s) => s + 1);
+      } else if (action === 'settings') setMenuDrawerOpen(true);
     });
 
     return () => {
       offAuth();
       offMenu();
     };
-  }, [addToast, goBack, goHome, handleOpenHistory, refreshCategoriesAndFavs, refreshNotifications]);
+  }, [current.view, addToast, goBack, goHome, handleOpenHistory, refreshCategoriesAndFavs, refreshNotifications]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -213,9 +228,15 @@ export const App: React.FC = () => {
 
   const handleToggleFavoriteForum = useCallback(
     async (forum: ForumItem) => {
-      const res = await window.nga.toggleFavoriteForum(forum);
-      setFavoriteForums(res.favorites);
-      addToast(res.added ? `已收藏版块「${forum.name}」` : `已取消收藏「${forum.name}」`);
+      const id = accountId.current;
+      try {
+        const res = await window.nga.toggleFavoriteForum(forum);
+        if (id !== accountId.current) return;
+        setFavoriteForums(res.favorites);
+        addToast(res.added ? `已收藏版块「${forum.name}」` : `已取消收藏「${forum.name}」`);
+      } catch (err) {
+        addToast(parseIpcError(err).message, true);
+      }
     },
     [addToast]
   );
@@ -249,6 +270,10 @@ export const App: React.FC = () => {
     },
     [current, push]
   );
+
+  const handleNavigateThread = useCallback((tid: number, pid?: number, page?: number) => {
+    push({ view: 'thread', tid, pid, page });
+  }, [push]);
 
   const handleOpenFavorTopics = useCallback(() => {
     if (!auth.loggedIn) {
@@ -403,9 +428,7 @@ export const App: React.FC = () => {
           onOpenReplyTarget={(tid, page, pid, subject, forumName) =>
             push({ view: 'thread', tid, page, pid, subject, forumName })
           }
-          onNavigateThread={(tid, pid) =>
-            push({ view: 'thread', tid, pid, page: 1 })
-          }
+          onNavigateThread={handleNavigateThread}
           onNavigateBoard={(fid) =>
             push({ view: 'board', fid, forumName: `版块 ${fid}` })
           }
@@ -418,6 +441,11 @@ export const App: React.FC = () => {
 
       {current.view === 'board' && (
         <BoardView
+          key={[auth.uid, current.fid, current.stid, current.favorOnly].join(':')}
+          initialState={current.boardState}
+          onSaveState={(boardState) => updateCurrent((entry) =>
+            entry.view === 'board' ? { ...entry, boardState } : entry
+          )}
           fid={current.fid}
           stid={current.stid}
           forumName={current.forumName}
@@ -449,6 +477,7 @@ export const App: React.FC = () => {
 
       {current.view === 'thread' && (
         <ThreadView
+          key={[auth.uid, current.tid, current.pid, current.page].join(':')}
           tid={current.tid}
           initialFid={current.fid}
           initialPage={current.page}
@@ -463,9 +492,7 @@ export const App: React.FC = () => {
           showSignatures={settings.showSignatures}
           onUpdateHeader={handleUpdateThreadHeader}
           onRecordHistory={handleRecordHistory}
-          onNavigateThread={(tid, pid) =>
-            push({ view: 'thread', tid, pid, page: 1 })
-          }
+          onNavigateThread={handleNavigateThread}
           onNavigateBoard={(fid) =>
             push({ view: 'board', fid, forumName: `版块 ${fid}` })
           }
@@ -481,17 +508,8 @@ export const App: React.FC = () => {
         />
       )}
 
-      <LoginModal
-        open={loginModalOpen}
-        onClose={() => setLoginModalOpen(false)}
-        onOpenOfficialWindow={() => window.nga.openLoginWindow()}
-        onManualLogin={async (uid, cid) => {
-          const next = await window.nga.setManualAuth(uid, cid);
-          setAuth(next);
-        }}
-      />
-
       <UserDrawer
+        key={auth.uid}
         open={userDrawerOpen}
         onClose={() => setUserDrawerOpen(false)}
         auth={auth}
@@ -529,12 +547,24 @@ export const App: React.FC = () => {
       />
 
       <ComposerModal
+        key={auth.uid || 'guest'}
         context={composerCtx}
         onClose={() => setComposerCtx(null)}
         onSuccess={() => setRefreshSignal((s) => s + 1)}
         onAuthRequired={() => setLoginModalOpen(true)}
         onToast={addToast}
       />
+
+      {loginModalOpen && (
+        <LoginModal
+          open
+          onClose={() => setLoginModalOpen(false)}
+          onOpenOfficialWindow={() => window.nga.openLoginWindow()}
+          onManualLogin={async (uid, cid) => {
+            await window.nga.setManualAuth(uid, cid);
+          }}
+        />
+      )}
 
       <FidJumpModal
         open={fidJumpOpen}

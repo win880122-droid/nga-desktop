@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import {
   ArrowLeft,
   ArrowLeftToLine,
@@ -25,8 +26,11 @@ import { parseIpcError } from '@/utils/error';
 import { useOutsideDismiss } from '@/hooks/useOutsideDismiss';
 import { FidJumpModal, PageJumpModal, SearchModal, SubForumsDrawer } from '@/components/Dialogs';
 import { ComposerContext } from '@/components/ComposerModal';
+import type { BoardState } from '@/hooks/useNavigation';
 
 interface BoardViewProps {
+  initialState?: BoardState;
+  onSaveState: (state: BoardState) => void;
   fid?: number;
   stid?: number;
   forumName: string;
@@ -49,6 +53,8 @@ interface BoardViewProps {
 }
 
 export const BoardView: React.FC<BoardViewProps> = ({
+  initialState,
+  onSaveState,
   fid,
   stid,
   forumName,
@@ -68,10 +74,10 @@ export const BoardView: React.FC<BoardViewProps> = ({
   onJumpThread,
   onToast,
 }) => {
-  const [page, setPage] = useState(1);
-  const [recommend, setRecommend] = useState(false);
-  const [searchKey, setSearchKey] = useState('');
-  const [orderByPostDate, setOrderByPostDate] = useState(false);
+  const [page, setPage] = useState(initialState?.page ?? 1);
+  const [recommend, setRecommend] = useState(initialState?.recommend ?? false);
+  const [searchKey, setSearchKey] = useState(initialState?.searchKey ?? '');
+  const [orderByPostDate, setOrderByPostDate] = useState(initialState?.orderByPostDate ?? false);
   const [data, setData] = useState<TopicListResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<NgaApiError | null>(null);
@@ -94,19 +100,19 @@ export const BoardView: React.FC<BoardViewProps> = ({
     () => [moreMenuRef.current, moreBtnRef.current]
   );
 
-  useEffect(() => {
-    setPage(1);
-    setRecommend(false);
-    setSearchKey('');
-    setOrderByPostDate(false);
-    setMoreOpen(false);
-  }, [fid, stid, favorOnly]);
-
+  const requestId = useRef(0);
+  const restoreScroll = useRef(initialState?.scrollTop);
+  useLayoutEffect(() => {
+    if (!data || !scrollRef.current) return;
+    scrollRef.current.scrollTop = restoreScroll.current ?? 0;
+    restoreScroll.current = undefined;
+  }, [data]);
   useEffect(() => {
     setMoreOpen(false);
   }, [page]);
 
   const loadTopics = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
@@ -119,26 +125,26 @@ export const BoardView: React.FC<BoardViewProps> = ({
         orderByPostDate,
         favorOnly,
       });
+      if (id !== requestId.current) return;
       setData(res);
       if (res.forumName) {
         onUpdateTitleRef.current(res.forumName);
       }
-      if (scrollRef.current) {
-        scrollRef.current.scrollTop = 0;
-      }
     } catch (err) {
+      if (id !== requestId.current) return;
       const parsed = parseIpcError(err);
       setError(parsed);
       if (parsed.code !== 'AUTH_REQUIRED') {
         onToastRef.current(parsed.message, true);
       }
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [fid, stid, page, recommend, searchKey, orderByPostDate, favorOnly]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void loadTopics();
+    return () => { requestId.current++; };
   }, [loadTopics, refreshSignal]);
 
   const hasFilters = Boolean(recommend || searchKey || orderByPostDate);
@@ -165,8 +171,8 @@ export const BoardView: React.FC<BoardViewProps> = ({
         }}
       >
         <span>
-          {topic.subject}
-          {hasParent ? ` 【${topic.parentForumName}】` : ''}
+          {plainDisplayText(topic.subject)}
+          {hasParent ? ` 【${plainDisplayText(topic.parentForumName ?? '')}】` : ''}
         </span>
         {topic.isDigest && <span className="topic-badge digest">精</span>}
         {topic.isLocked && <span className="topic-badge locked">锁</span>}
@@ -246,7 +252,10 @@ export const BoardView: React.FC<BoardViewProps> = ({
                 <div
                   key={`${topic.tid}-${idx}`}
                   className={`topic-card ${idx % 2 === 0 ? 'even' : 'odd'}`}
-                  onClick={() => onOpenThread(topic)}
+                  onClick={() => {
+                    onSaveState({ page, recommend, searchKey, orderByPostDate, scrollTop: scrollRef.current?.scrollTop ?? 0 });
+                    onOpenThread(topic);
+                  }}
                 >
                   {renderTopicSubject(topic)}
                   <div className="topic-meta-grid">

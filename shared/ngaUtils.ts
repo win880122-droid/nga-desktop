@@ -374,11 +374,11 @@ export function decodeHtmlEntities(input: string): string {
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&#(\d+);/g, (_, dec) => {
       const code = Number(dec);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+      return Number.isInteger(code) && code <= 0x10ffff ? String.fromCodePoint(code) : _;
     })
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
       const code = parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : _;
+      return Number.isInteger(code) && code <= 0x10ffff ? String.fromCodePoint(code) : _;
     })
     .replace(/&amp;/gi, '&');
 }

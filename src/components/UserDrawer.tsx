@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { Bell, CalendarCheck2, CheckCheck, LogOut, RefreshCw, User, X } from 'lucide-react';
 import { AuthState, CheckInStatus, NotificationsResponse, PostUser } from '@shared/types';
 import { formatNgaDate } from '@shared/ngaUtils';
@@ -227,7 +228,7 @@ export const UserDrawer: React.FC<UserDrawerProps> = ({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {item.subject}
+                        {plainDisplayText(item.subject)}
                       </div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                         {formatNgaDate(item.timestamp)}

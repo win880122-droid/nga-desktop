@@ -1,4 +1,5 @@
 import React from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { Menu, User } from 'lucide-react';
 import ngaLogo from '@/assets/nga-logo.svg';
 import { AuthState } from '@shared/types';
@@ -13,13 +14,15 @@ interface SubHeaderProps {
 }
 
 export const SubHeader: React.FC<SubHeaderProps> = ({
-  title,
-  subtitle,
+  title: rawTitle,
+  subtitle: rawSubtitle,
   auth,
   unreadCount,
   onOpenUser,
   onOpenMenu,
 }) => {
+  const title = plainDisplayText(rawTitle);
+  const subtitle = rawSubtitle && plainDisplayText(rawSubtitle);
   return (
     <div className="subheader">
       <div className="subheader-left">

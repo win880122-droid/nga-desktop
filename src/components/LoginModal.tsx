@@ -12,10 +12,14 @@ function parseCookieInput(raw: string): { uid: string; cid: string } | null {
   const uidMatch = raw.match(/ngaPassportUid\s*=\s*([^;\s]+)/i);
   const cidMatch = raw.match(/ngaPassportCid\s*=\s*([^;\s]+)/i);
   if (uidMatch?.[1] && cidMatch?.[1]) {
-    return {
-      uid: decodeURIComponent(uidMatch[1]),
-      cid: decodeURIComponent(cidMatch[1]),
-    };
+    try {
+      return {
+        uid: decodeURIComponent(uidMatch[1]),
+        cid: decodeURIComponent(cidMatch[1]),
+      };
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -43,10 +47,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const handleCookiePaste = (value: string) => {
     setCookieStr(value);
     const parsed = parseCookieInput(value);
-    if (parsed) {
-      setUid(parsed.uid);
-      setCid(parsed.cid);
-    }
+    setUid(parsed?.uid ?? '');
+    setCid(parsed?.cid ?? '');
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -119,6 +121,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 />
                 <input
                   className="input"
+                  type="password"
                   placeholder="ngaPassportCid（认证密钥）"
                   value={cid}
                   onChange={(e) => setCid(e.target.value)}

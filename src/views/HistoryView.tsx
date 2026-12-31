@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { plainDisplayText } from '@shared/bbcode';
 import { Clock, History, Search, Trash2, UserSquare2, X } from 'lucide-react';
 import { BrowseHistoryItem } from '@shared/types';
 import { filterBrowseHistory, groupBrowseHistoryByDate } from '@shared/history';
@@ -121,8 +122,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <div className="history-card-top">
                         <div className="topic-subject-row" style={{ marginBottom: 0 }}>
                           <span>
-                            {item.subject}
-                            {hasForumSuffix ? ` 【${item.forumName}】` : ''}
+                            {plainDisplayText(item.subject)}
+                            {hasForumSuffix ? ` 【${plainDisplayText(item.forumName ?? '')}】` : ''}
                           </span>
                         </div>
                         <button
@@ -153,7 +154,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                 ? `上次看到第 ${item.lastPage} / ${item.totalPages} 页`
                                 : `第 ${item.lastPage} 页`}
                             </span>
-                            {item.forumName ? <span>{item.forumName}</span> : null}
+                            {item.forumName ? <span>{plainDisplayText(item.forumName)}</span> : null}
                           </div>
                         </div>
 
