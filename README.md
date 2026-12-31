@@ -93,3 +93,7 @@ npm run dist:mac:x64
 1. 仓库已内置 `.github/workflows/build-release.yml`。
 2. 推送到 `main` 分支，或在 GitHub 仓库 **Actions -> Build Release** 页面点击 **Run workflow** 手动触发，即可同时在 `macos-latest` 与 `windows-latest` Runner 上自动编译测试并产出 `.dmg` / `.zip` / `.exe` 下载包。
 3. 推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）还会自动创建 GitHub Release 并附带全平台安装包。
+
+## 设计参考与致谢
+
+本客户端的界面设计参考了 **夜語瀟湘** 在微软应用商店（Microsoft Store）发布的 UWP 版[《NGA玩家社区·第三方》](https://apps.microsoft.com/detail/9P3LT89T4SRS?hl=zh-CN&gl=CN)。感谢原作者为 NGA 社区带来的这款应用。
