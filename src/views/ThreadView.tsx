@@ -1,3 +1,5 @@
+import { FontSizeControl } from '@/components/FontSizeControl';
+import { BackButton } from '@/components/BackButton';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -30,6 +32,7 @@ import { ComposerContext } from '@/components/ComposerModal';
 import { PageJumpModal, SearchModal } from '@/components/Dialogs';
 
 interface ThreadViewProps {
+  onBack: () => void;
   tid: number;
   initialFid?: number;
   initialPage?: number;
@@ -49,7 +52,8 @@ interface ThreadViewProps {
   onNavigateUser: (uid: string, initialUser?: Partial<PostUser>) => void;
   onOpenComposer: (ctx: ComposerContext) => void;
   onImageClick: (src: string) => void;
-  onCycleFontSize: () => void;
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
   onOpenLogin: () => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
@@ -103,6 +107,7 @@ const PostAvatar: React.FC<{ avatar: string; username: string }> = ({ avatar, us
 };
 
 export const ThreadView: React.FC<ThreadViewProps> = ({
+  onBack,
   tid,
   initialFid,
   initialPage,
@@ -122,7 +127,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
   onNavigateUser,
   onOpenComposer,
   onImageClick,
-  onCycleFontSize,
+  fontSize,
+  onFontSizeChange,
   onOpenLogin,
   onToast,
 }) => {
@@ -727,7 +733,8 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
         )}
       </div>
 
-      <footer className="commandbar" style={{ position: 'relative' }}>
+      <footer className="commandbar">
+        <BackButton onBack={onBack} />
         <button type="button" className="cmd-btn" title="刷新" onClick={() => void loadThread()}>
           <RotateCw size={17} />
         </button>
@@ -809,6 +816,7 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
         >
           <Bookmark size={16} fill={favorited ? 'currentColor' : 'none'} />
         </button>
+        <FontSizeControl fontSize={fontSize} onFontSizeChange={onFontSizeChange} />
         <button
           type="button"
           className="cmd-btn"
@@ -841,16 +849,6 @@ export const ThreadView: React.FC<ThreadViewProps> = ({
               }}
             >
               复制帖子链接
-            </button>
-            <button
-              type="button"
-              className="popover-item"
-              onClick={() => {
-                setMoreOpen(false);
-                onCycleFontSize();
-              }}
-            >
-              切换正文字号
             </button>
             {data?.fid ? (
               <button

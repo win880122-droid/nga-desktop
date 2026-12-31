@@ -579,13 +579,26 @@ function decodeMarkup(raw: string): string {
     ? decodeHtmlEntities(decoded) : decoded;
 }
 
+// The app API embeds a web-only poll form. Keep each count beside its option.
+function normalizeVoteForms(html: string): string {
+  return html.replace(/<div\b[^<>]*\bvoteBlock\b[^<>]*>\s*<form\b[^<>]*>([\s\S]*?)<\/form>\s*<\/div>/gi,
+    (_block, form: string) => '\n' + form
+      .replace(/>\s+</g, '><')
+      .replace(/<div\b[^<>]*\bvoteSubmit\b[^<>]*>[\s\S]*?<\/div>/gi, '')
+      .replace(/<div\b[^<>]*\bpercentTxt\b[^<>]*>/gi, ' — ')
+      .replace(/<label\b[^<>]*>/gi, '\n• ')
+      .replace(/<p\b[^<>]*>/gi, '\n')
+      .replace(/<\/?(?:input|label|div|span|h[1-6]|p)\b[^<>]*>/gi, '')
+      .trim() + '\n');
+}
+
 // Only translate known presentation tags. Never insert server HTML into the DOM.
 function normalizePostMarkup(raw: string): string {
   const inline: Record<string, string> = {
     sub: 'sub', sup: 'sup', center: 'center', tr: 'tr', table: 'table', td: 'td',
     b: 'b', strong: 'b', i: 'i', em: 'i', u: 'u', del: 'del', strike: 'del', s: 'del', blockquote: 'quote',
   };
-  return decodeMarkup(raw)
+  return normalizeVoteForms(decodeMarkup(raw))
     .replace(/<a\s+([^<>]*)>([\s\S]*?)<\/a\s*>/gi, (_tag, attrs: string, text: string) => {
       const href = sanitizeHref(readAttribute(attrs, 'href'));
       return href && !/[\[\]]/.test(href) ? '[url=' + href + ']' + text + '[/url]' : text;
@@ -628,7 +641,7 @@ export function plainDisplayText(raw: string): string {
   return raw.split(codeBlock)
     .map((part, index) => {
       if (index % 2) return part.replace(/^\[code(?:=[^\]]*)?\]|\[\/code\]$/gi, '');
-      return decodeMarkup(part)
+      return normalizeVoteForms(decodeMarkup(part))
         .replace(/\[(img|video|audio|flash)(?:=[^\]]*)?\][\s\S]*?\[\/\1\]/gi, ' ')
         .replace(/\[(list|table)(?:=[^\]]*)?\]([\s\S]*?)\[\/\1\]/gi,
           (_match, _name, body: string) => body.replace(/\[\/?(?:tr|td|\*)(?:=[^\]]*)?\]/gi, ' '))

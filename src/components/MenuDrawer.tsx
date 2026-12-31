@@ -1,3 +1,4 @@
+import { version } from '../../package.json';
 import React from 'react';
 import { Bell, Bookmark, CalendarCheck2, History, Home, Monitor, Moon, Sun, X } from 'lucide-react';
 import { AppSettings, ThemeMode } from '@shared/types';
@@ -211,7 +212,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               color: 'var(--text-muted)',
             }}
           >
-            NGA玩家社区 · 跨平台清爽客户端 v0.1.0
+            NGA玩家社区 · 跨平台清爽客户端 v{version}
           </div>
         </div>
       </aside>

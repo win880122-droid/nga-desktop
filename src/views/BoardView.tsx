@@ -1,3 +1,5 @@
+import { FontSizeControl } from '@/components/FontSizeControl';
+import { BackButton } from '@/components/BackButton';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { plainDisplayText } from '@shared/bbcode';
 import {
@@ -5,7 +7,6 @@ import {
   ArrowLeftToLine,
   ArrowRight,
   ArrowRightToLine,
-  CaseSensitive,
   Clock,
   Globe,
   Info,
@@ -29,6 +30,7 @@ import { ComposerContext } from '@/components/ComposerModal';
 import type { BoardState } from '@/hooks/useNavigation';
 
 interface BoardViewProps {
+  onBack: () => void;
   initialState?: BoardState;
   onSaveState: (state: BoardState) => void;
   fid?: number;
@@ -38,13 +40,13 @@ interface BoardViewProps {
   refreshSignal: number;
   isStarred: boolean;
   baseUrl: string;
-  fontSize: number;
   onUpdateTitle: (name: string) => void;
   onOpenThread: (topic: TopicItem) => void;
   onOpenSubForum: (forum: ForumItem) => void;
   onToggleFavoriteForum: (forum: ForumItem) => void;
   onOpenComposer: (ctx: ComposerContext) => void;
-  onCycleFontSize: () => void;
+  fontSize: number;
+  onFontSizeChange: (size: number) => void;
   onOpenLogin: () => void;
   onOpenFavorTopics: () => void;
   onJumpBoard: (fid: number) => void;
@@ -53,6 +55,7 @@ interface BoardViewProps {
 }
 
 export const BoardView: React.FC<BoardViewProps> = ({
+  onBack,
   initialState,
   onSaveState,
   fid,
@@ -67,7 +70,8 @@ export const BoardView: React.FC<BoardViewProps> = ({
   onOpenSubForum,
   onToggleFavoriteForum,
   onOpenComposer,
-  onCycleFontSize,
+  fontSize,
+  onFontSizeChange,
   onOpenLogin,
   onOpenFavorTopics,
   onJumpBoard,
@@ -291,7 +295,8 @@ export const BoardView: React.FC<BoardViewProps> = ({
         )}
       </div>
 
-      <footer className="commandbar" style={{ position: 'relative' }}>
+      <footer className="commandbar">
+        <BackButton onBack={onBack} />
         <button type="button" className="cmd-btn" title="刷新" onClick={() => void loadTopics()}>
           <RotateCw size={17} />
         </button>
@@ -399,9 +404,7 @@ export const BoardView: React.FC<BoardViewProps> = ({
             <Star size={17} fill={isStarred ? 'currentColor' : 'none'} />
           </button>
         )}
-        <button type="button" className="cmd-btn" title="切换字号" onClick={onCycleFontSize}>
-          <CaseSensitive size={18} />
-        </button>
+        <FontSizeControl fontSize={fontSize} onFontSizeChange={onFontSizeChange} />
         <button
           type="button"
           className={`cmd-btn ${searchKey ? 'active' : ''}`}

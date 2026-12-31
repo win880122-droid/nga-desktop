@@ -4,12 +4,26 @@ import {
   escapeForNgaSubmit,
   formatCurrency,
   formatReputation,
+  isLongPostImage,
   normalizeNgaImageUrl,
   parseNgaAvatar,
   parseNgaTimestamp,
   parseTopicTitleStyle,
   sanitizeNgaJson,
 } from '../shared/ngaUtils';
+
+describe('isLongPostImage', () => {
+  it('allows tall screenshots to exceed the inline height limit', () => {
+    expect(isLongPostImage(640, 11792)).toBe(true);
+    expect(isLongPostImage(1080, 2160)).toBe(true);
+  });
+
+  it('keeps the default limit for ordinary photos and missing dimensions', () => {
+    expect(isLongPostImage(900, 1200)).toBe(false);
+    expect(isLongPostImage(1200, 900)).toBe(false);
+    expect(isLongPostImage(0, 0)).toBe(false);
+  });
+});
 
 describe('sanitizeNgaJson', () => {
   it('quotes unquoted numeric and identifier keys without corrupting URLs or arrays', () => {

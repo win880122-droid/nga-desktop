@@ -63,45 +63,10 @@ a {
 
 /* Titlebar */
 .titlebar {
-  display: flex;
-  align-items: center;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 12px;
+  flex: 0 0 36px;
   background: var(--bg-titlebar);
   border-bottom: 1px solid var(--border-inner);
-  user-select: none;
   -webkit-app-region: drag;
-  gap: 8px;
-}
-
-.titlebar.is-mac {
-  padding-left: 78px;
-}
-
-.titlebar-btn {
-  -webkit-app-region: no-drag;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 26px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-primary);
-}
-
-.titlebar-btn:hover {
-  background: var(--bg-hover);
-}
-
-.titlebar-title {
-  font-size: 13px;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* SubHeader */
@@ -816,6 +781,11 @@ a {
   cursor: zoom-in;
 }
 
+.bb-img-long {
+  max-width: min(100%, 720px);
+  max-height: none;
+}
+
 .bb-emoticon {
   display: inline-block;
   vertical-align: middle;
@@ -884,6 +854,21 @@ a {
   gap: 6px;
 }
 
+/* Reserve matching space on both sides to keep pagination centered. */
+.commandbar:has(> .back-btn) {
+  position: relative;
+  padding-inline: 78px;
+}
+
+.commandbar > .back-btn {
+  position: absolute;
+  left: 12px;
+  width: 60px;
+  gap: 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 .commandbar.align-end {
   justify-content: flex-end;
 }
@@ -947,11 +932,38 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding-left: 16px;
+  min-height: 50px;
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-inner);
   font-size: 15px;
   font-weight: 600;
+}
+
+.titlebar-btn {
+  -webkit-app-region: no-drag;
+  display: grid;
+  place-items: center;
+  flex: 0 0 52px;
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.titlebar-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.titlebar-btn:hover {
+  background: var(--bg-hover);
+}
+
+.titlebar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
 }
 
 .modal-body {
@@ -973,6 +985,8 @@ a {
 }
 
 .drawer-backdrop {
+  /* The drawer overlaps the draggable window title bar. */
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
   background: rgba(15, 22, 19, 0.32);
@@ -1061,6 +1075,48 @@ a {
   z-index: 90;
   display: flex;
   flex-direction: column;
+}
+
+.font-size-control {
+  position: relative;
+  display: flex;
+}
+
+.font-size-control .font-size-popover {
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 236px;
+  padding: 12px 14px;
+  gap: 10px;
+}
+
+.font-size-label,
+.font-size-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.font-size-label output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.font-size-track {
+  color: var(--text-secondary);
+}
+
+.font-size-track input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 22px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .popover-item {

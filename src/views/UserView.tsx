@@ -1,3 +1,4 @@
+import { BackButton } from '@/components/BackButton';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { plainDisplayText } from '@shared/bbcode';
 import {
@@ -31,6 +32,7 @@ import { BBCodeRenderer } from '@/components/BBCodeRenderer';
 import { PageJumpModal } from '@/components/Dialogs';
 
 interface UserViewProps {
+  onBack: () => void;
   uid: string;
   initialUser?: Partial<PostUser>;
   currentUid: string;
@@ -94,6 +96,7 @@ const ProfileAvatar: React.FC<{
 };
 
 export const UserView: React.FC<UserViewProps> = ({
+  onBack,
   uid,
   initialUser,
   currentUid,
@@ -709,6 +712,7 @@ export const UserView: React.FC<UserViewProps> = ({
       </div>
 
       <footer className="commandbar">
+        <BackButton onBack={onBack} />
         <button type="button" className="cmd-btn" title="刷新" onClick={handleRefresh}>
           <RotateCw size={17} />
         </button>

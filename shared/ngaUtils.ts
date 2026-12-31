@@ -155,6 +155,10 @@ export function sanitizeNgaJson(raw: string): string {
   return out.join('');
 }
 
+export function isLongPostImage(width: number, height: number): boolean {
+  return width > 0 && height >= width * 2;
+}
+
 export function normalizeNgaImageUrl(url: string): string {
   const trimmed = (url || '').trim();
   if (!trimmed) return '';

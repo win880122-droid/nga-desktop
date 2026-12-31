@@ -1,3 +1,4 @@
+import { BackButton } from '@/components/BackButton';
 import React, { useMemo, useState } from 'react';
 import { plainDisplayText } from '@shared/bbcode';
 import { Clock, History, Search, Trash2, UserSquare2, X } from 'lucide-react';
@@ -7,6 +8,7 @@ import { formatNgaDate } from '@shared/ngaUtils';
 import { ConfirmModal, SearchModal } from '@/components/Dialogs';
 
 interface HistoryViewProps {
+  onBack: () => void;
   items: BrowseHistoryItem[];
   onOpenThread: (item: BrowseHistoryItem) => void;
   onRemoveItem: (tid: number) => void;
@@ -15,6 +17,7 @@ interface HistoryViewProps {
 }
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
+  onBack,
   items,
   onOpenThread,
   onRemoveItem,
@@ -178,6 +181,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       <footer className="commandbar">
+        <BackButton onBack={onBack} />
         <button
           type="button"
           className={`cmd-btn ${searchKey ? 'active' : ''}`}

@@ -49,8 +49,7 @@ const DEFAULT_AUTH: AuthState = {
 };
 
 export const App: React.FC = () => {
-  const { current, canGoBack, push, goBack, goHome, updateCurrent } = useNavigation();
-  const [platform, setPlatform] = useState<NodeJS.Platform>('darwin');
+  const { current, push, goBack, goHome, updateCurrent } = useNavigation();
   const [auth, setAuth] = useState<AuthState>(DEFAULT_AUTH);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [favoriteForums, setFavoriteForums] = useState<ForumItem[]>([]);
@@ -119,7 +118,6 @@ export const App: React.FC = () => {
       .getBootstrap()
       .then((boot) => {
         if (!mounted) return;
-        setPlatform(boot.platform);
         setAuth(boot.auth);
         setSettings(boot.settings);
         setFavoriteForums(boot.favoriteForums);
@@ -218,13 +216,9 @@ export const App: React.FC = () => {
     setSettings(next);
   }, []);
 
-  const handleCycleFontSize = useCallback(() => {
-    const sizes = [14, 15, 16, 18];
-    const idx = sizes.indexOf(settings.fontSize);
-    const next = sizes[(idx + 1) % sizes.length];
-    void handleUpdateSettings({ fontSize: next });
-    addToast(`正文字号已调整为 ${next}px`);
-  }, [settings.fontSize, handleUpdateSettings, addToast]);
+  const handleFontSizeChange = useCallback((fontSize: number) => {
+    void handleUpdateSettings({ fontSize }).catch(() => addToast('字号保存失败', true));
+  }, [handleUpdateSettings, addToast]);
 
   const handleToggleFavoriteForum = useCallback(
     async (forum: ForumItem) => {
@@ -335,10 +329,10 @@ export const App: React.FC = () => {
 
   const headerMeta = (() => {
     if (current.view === 'home') {
-      return { title: '论坛', subtitle: 'NGA玩家社区' };
+      return { title: '论坛' };
     }
     if (current.view === 'history') {
-      return { title: '浏览历史', subtitle: 'NGA玩家社区' };
+      return { title: '浏览历史' };
     }
     if (current.view === 'user') {
       return {
@@ -347,11 +341,11 @@ export const App: React.FC = () => {
       };
     }
     if (current.view === 'board') {
-      return { title: current.forumName, subtitle: 'NGA玩家社区' };
+      return { title: current.forumName };
     }
     return {
       title: current.subject || `主题 #${current.tid}`,
-      subtitle: current.forumName || 'NGA玩家社区',
+      subtitle: current.forumName,
     };
   })();
 
@@ -363,12 +357,7 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <TitleBar
-        isMac={platform === 'darwin'}
-        canGoBack={canGoBack}
-        onBack={goBack}
-        title="NGA玩家社区"
-      />
+      <TitleBar />
 
       <SubHeader
         title={headerMeta.title}
@@ -396,6 +385,7 @@ export const App: React.FC = () => {
 
       {current.view === 'history' && (
         <HistoryView
+          onBack={goBack}
           items={browseHistory}
           onOpenThread={(item) =>
             push({
@@ -416,6 +406,7 @@ export const App: React.FC = () => {
 
       {current.view === 'user' && (
         <UserView
+          onBack={goBack}
           key={current.uid}
           uid={current.uid}
           initialUser={current.initialUser}
@@ -441,6 +432,7 @@ export const App: React.FC = () => {
 
       {current.view === 'board' && (
         <BoardView
+          onBack={goBack}
           key={[auth.uid, current.fid, current.stid, current.favorOnly].join(':')}
           initialState={current.boardState}
           onSaveState={(boardState) => updateCurrent((entry) =>
@@ -462,7 +454,7 @@ export const App: React.FC = () => {
             if (!auth.loggedIn) setLoginModalOpen(true);
             else setComposerCtx(ctx);
           }}
-          onCycleFontSize={handleCycleFontSize}
+          onFontSizeChange={handleFontSizeChange}
           onOpenLogin={() => setLoginModalOpen(true)}
           onOpenFavorTopics={handleOpenFavorTopics}
           onJumpBoard={(fid) =>
@@ -477,6 +469,7 @@ export const App: React.FC = () => {
 
       {current.view === 'thread' && (
         <ThreadView
+          onBack={goBack}
           key={[auth.uid, current.tid, current.pid, current.page].join(':')}
           tid={current.tid}
           initialFid={current.fid}
@@ -502,7 +495,8 @@ export const App: React.FC = () => {
             else setComposerCtx(ctx);
           }}
           onImageClick={(src) => setLightboxSrc(src)}
-          onCycleFontSize={handleCycleFontSize}
+          fontSize={settings.fontSize}
+          onFontSizeChange={handleFontSizeChange}
           onOpenLogin={() => setLoginModalOpen(true)}
           onToast={addToast}
         />

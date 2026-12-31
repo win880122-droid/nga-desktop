@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Dices } from 'lucide-react';
 import { BBNode, parseBBCode } from '@shared/bbcode';
+import { isLongPostImage } from '@shared/ngaUtils';
 import { isNavigableUid } from '@shared/userProfile';
 
 interface BBCodeRendererProps {
@@ -112,6 +113,9 @@ export const BBCodeRenderer: React.FC<BBCodeRendererProps> = ({
               src={node.src}
               alt="附图"
               loading="lazy"
+              onLoad={({ currentTarget: image }) => {
+                image.classList.toggle('bb-img-long', isLongPostImage(image.naturalWidth, image.naturalHeight));
+              }}
               onClick={() => onImageClick(node.src)}
             />
           );

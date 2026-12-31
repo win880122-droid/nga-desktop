@@ -166,6 +166,26 @@ describe('post markup and navigation', () => {
 });
 
 describe('mixed HTML and BBCode', () => {
+  it('shows NGA poll options and counts without web form controls', () => {
+    const poll = `<div class="voteBlock" data-vote='{"max_select":1}'"><form>
+      <div class="voteTotalTitle"><h2>选哪项？</h2></div><div class="percentBox">
+        <div class="voteSubTitle"><label for="vote_item1">
+          <input id="vote_item1" name="vote_vote" type="radio" />
+          <h2>甲</h2>
+        </label></div>
+        <div class="percentItem"><div class="percentTxt"><span class="percentNum">3</span>票</div>
+          <div class="percentLine"><div class="percentScroll" style="width:75%"></div></div></div>
+        <div class="voteSubTitle"><label><input type="radio"/><h2>乙</h2></label></div>
+        <div class="percentItem"><div class="percentTxt"><span>1</span>票</div></div>
+      </div>
+      <div class="voteSubmit">提交投票</div>
+      <div class="voteDigest"><p>共4票</p></div></form>
+    </div>`;
+    expect(collectPlainText(parseBBCode('前' + poll + '后'))).toBe('前\n选哪项？\n• 甲 — 3票\n• 乙 — 1票\n共4票\n后');
+    expect(plainDisplayText(poll.replaceAll('<', '&lt;'))).toBe('选哪项？ • 甲 — 3票 • 乙 — 1票 共4票');
+    expect(parseBBCode('[code]' + poll + '[/code]')[0]).toMatchObject({ code: poll });
+  });
+
   it('preserves nested lists and inline formatting in a quote', () => {
     const html = '[quote]<ul><li>甲<ol><li><b>乙</b></li></ol></li><li>丙</li></ul>[/quote]';
     expect(parseBBCode(html)).toMatchObject([{ type: 'quote', children: [{
