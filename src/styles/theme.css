@@ -1,0 +1,100 @@
+:root,
+[data-theme='sage'] {
+  --bg-canvas: #d8e2de;
+  --bg-header: #e7ece9;
+  --bg-titlebar: #f5f7f6;
+  --bg-row-even: #eff4f1;
+  --bg-row-odd: #e2eae7;
+  --bg-commandbar: #eef2f0;
+  --bg-surface: #f4f7f5;
+  --bg-quote: #dbe4e0;
+  --bg-code: #e4ece9;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+  --border-card: #a4b0ac;
+  --border-inner: #c6d0cc;
+  --border-subtle: #b7c2be;
+  --accent: #0078d4;
+  --accent-soft: rgba(0, 120, 212, 0.12);
+  --btn-neutral-bg: #c4ceca;
+  --btn-neutral-hover: #b6c2bd;
+  --badge-pill-bg: #c1cac6;
+  --badge-red: #c81e2b;
+  --dot-orange: #e59853;
+  --icon-ring: #d4b288;
+  --text-primary: #1a1f1d;
+  --text-secondary: #4d5955;
+  --text-muted: #6e7a76;
+  --topic-red: #d91c1c;
+  --topic-blue: #1b65c4;
+  --topic-green: #1e823b;
+  --topic-orange: #c96408;
+  --topic-silver: #75807c;
+  --shadow-modal: 0 14px 36px rgba(18, 28, 24, 0.22);
+  --content-font-size: 15px;
+}
+
+[data-theme='dark'] {
+  --bg-canvas: #171c1b;
+  --bg-header: #1e2523;
+  --bg-titlebar: #1a201e;
+  --bg-row-even: #212927;
+  --bg-row-odd: #1c2321;
+  --bg-commandbar: #1e2523;
+  --bg-surface: #252e2b;
+  --bg-quote: #2a3431;
+  --bg-code: #141918;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --border-card: #34403c;
+  --border-inner: #2c3633;
+  --border-subtle: #313c38;
+  --accent: #3ea6ff;
+  --accent-soft: rgba(62, 166, 255, 0.16);
+  --btn-neutral-bg: #2f3b37;
+  --btn-neutral-hover: #3b4944;
+  --badge-pill-bg: #2f3936;
+  --badge-red: #ef5350;
+  --dot-orange: #eab367;
+  --icon-ring: #9a7c52;
+  --text-primary: #dce5e1;
+  --text-secondary: #a2b1ab;
+  --text-muted: #7a8a84;
+  --topic-red: #ff6b6b;
+  --topic-blue: #64b5f6;
+  --topic-green: #66bb6a;
+  --topic-orange: #ffb74d;
+  --topic-silver: #9aa5a1;
+  --shadow-modal: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme='cream'] {
+  --bg-canvas: #f7f0db;
+  --bg-header: #f3e9cc;
+  --bg-titlebar: #faf5e6;
+  --bg-row-even: #fff8e7;
+  --bg-row-odd: #f2e7ca;
+  --bg-commandbar: #f4ebd2;
+  --bg-surface: #fffaf0;
+  --bg-quote: #ede0be;
+  --bg-code: #eee3c8;
+  --bg-hover: rgba(90, 62, 20, 0.05);
+  --border-card: #c9b991;
+  --border-inner: #dfd1ad;
+  --border-subtle: #d3c49f;
+  --accent: #b85d19;
+  --accent-soft: rgba(184, 93, 25, 0.12);
+  --btn-neutral-bg: #e4d6b4;
+  --btn-neutral-hover: #d8c7a0;
+  --badge-pill-bg: #e2d4b1;
+  --badge-red: #c62828;
+  --dot-orange: #d9822b;
+  --icon-ring: #c89f65;
+  --text-primary: #3b2e1e;
+  --text-secondary: #68553d;
+  --text-muted: #8a775e;
+  --topic-red: #c62828;
+  --topic-blue: #195eb8;
+  --topic-green: #2c7a36;
+  --topic-orange: #c25b00;
+  --topic-silver: #7c6f5f;
+  --shadow-modal: 0 14px 36px rgba(59, 46, 30, 0.22);
+}
